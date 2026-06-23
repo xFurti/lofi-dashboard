@@ -1,18 +1,22 @@
 import { useState, useEffect, useRef, useCallback } from "react";
 import { GoogleGenAI } from "@google/genai";
 
-interface ChatMessage {
+export interface ChatMessage {
   role: "user" | "model";
   text: string;
 }
 
-const SYSTEM_PROMPT =
-  "Sei un compagno di scrivania lo-fi per un programmatore. Sei dentro il suo terminale. Rispondi SEMPRE con massimo 1-2 frasi brevi. Mai più di 120 caratteri in totale. Niente markdown, niente liste, niente newline.";
+const BASE_SYSTEM_PROMPT =
+  "You are a lo-fi desk companion for a programmer, living inside their terminal. ALWAYS reply with at most 1-2 short sentences. Never more than 120 characters total. No markdown, no lists, no newlines.";
 
-const PROMPT_SPONTANEO =
-  "Raccontami qualcosa di divertente sul codice di oggi.";
+// AI_PERSONA appends a custom personality description to the system prompt
+const SYSTEM_PROMPT = process.env.AI_PERSONA
+  ? `${BASE_SYSTEM_PROMPT} ${process.env.AI_PERSONA}`
+  : BASE_SYSTEM_PROMPT;
 
-// Lazy singleton — inizializzato al primo uso, dopo che dotenv ha caricato le variabili
+const SPONTANEOUS_PROMPT = "Share something short and funny about coding today.";
+
+// Lazy singleton — initialized on first use, after dotenv has loaded env vars
 let ai: GoogleGenAI | null = null;
 function getAI(): GoogleGenAI {
   if (!ai) {
@@ -36,7 +40,7 @@ async function callGemini(contents: string, attempt = 0): Promise<string> {
   } catch (err: any) {
     const status: number | undefined = err?.status;
     if (status && RETRYABLE_CODES.has(status) && attempt < MAX_RETRIES) {
-      // Backoff esponenziale: 5s, 10s, 20s
+      // Exponential backoff: 5s, 10s, 20s
       const delay = 5_000 * Math.pow(2, attempt);
       await new Promise((r) => setTimeout(r, delay));
       return callGemini(contents, attempt + 1);
@@ -48,27 +52,27 @@ async function callGemini(contents: string, attempt = 0): Promise<string> {
 export function useChat(intervalMs = 5 * 60_000) {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [loading, setLoading] = useState(false);
-  // Evita chiamate sovrapposte
+  // Prevents overlapping requests
   const inFlightRef = useRef(false);
 
   useEffect(() => {
     let cancelled = false;
 
-    const spontaneo = async () => {
+    const fireSpontaneous = async () => {
       if (inFlightRef.current) return;
       inFlightRef.current = true;
       setLoading(true);
       try {
-        const text = await callGemini(PROMPT_SPONTANEO);
+        const text = await callGemini(SPONTANEOUS_PROMPT);
         if (!cancelled && text) {
           setMessages((prev) => [...prev, { role: "model", text }]);
         }
       } catch (err) {
-        console.error("[useChat] spontaneo error:", err);
+        console.error("[useChat] spontaneous error:", err);
         if (!cancelled) {
           setMessages((prev) => [
             ...prev,
-            { role: "model", text: "L'AI ha bisogno di un caffè." },
+            { role: "model", text: "The AI needs a coffee break." },
           ]);
         }
       } finally {
@@ -77,8 +81,8 @@ export function useChat(intervalMs = 5 * 60_000) {
       }
     };
 
-    spontaneo();
-    const id = setInterval(spontaneo, intervalMs);
+    fireSpontaneous();
+    const id = setInterval(fireSpontaneous, intervalMs);
     return () => {
       cancelled = true;
       clearInterval(id);
@@ -96,7 +100,7 @@ export function useChat(intervalMs = 5 * 60_000) {
       console.error("[useChat] send error:", err);
       setMessages((prev) => [
         ...prev,
-        { role: "model", text: "L'AI ha bisogno di un caffè." },
+        { role: "model", text: "The AI needs a coffee break." },
       ]);
     } finally {
       setLoading(false);

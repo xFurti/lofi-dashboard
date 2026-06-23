@@ -5,12 +5,16 @@ import { ThemeProvider, useTheme } from "@/components/ui/theme-provider";
 import { draculaTheme } from "@/lib/terminal-themes/dracula";
 import { Spinner } from "@/components/ui/spinner";
 import { BarChart } from "@/components/ui/bar-chart";
+import { ProgressBar } from "@/components/ui/progress-bar";
 import { MascotSprite } from "@/components/ui/mascot-sprite";
 import { useInput } from "@/hooks/use-input";
+import { useAnimation } from "@/hooks/use-animation";
 import { useChat } from "@/lib/useChat";
 import { useGitStats } from "@/lib/useGitStats";
 import { useClock } from "@/lib/useClock";
 import { usePomodoro } from "@/lib/usePomodoro";
+import { useSpotify } from "@/lib/useSpotify";
+import { useTypewriter } from "@/hooks/use-typewriter";
 
 // Validate API key at startup
 if (!process.env.GEMINI_API_KEY) {
@@ -19,6 +23,9 @@ if (!process.env.GEMINI_API_KEY) {
   );
   process.exit(1);
 }
+
+const AI_NAME = process.env.AI_NAME ?? "AI Desk Companion";
+const SPOTIFY_ENABLED = process.env.SPOTIFY_ENABLED === "true";
 
 // Actions exposed via ref from CompanionPanel
 interface CompanionActions {
@@ -33,8 +40,9 @@ const CompanionPanel = forwardRef<
   {
     input: string;
     onInput: React.Dispatch<React.SetStateAction<string>>;
+    focused: boolean;
   }
->(function CompanionPanel({ input, onInput }, ref) {
+>(function CompanionPanel({ input, onInput, focused }, ref) {
   const theme = useTheme();
   const { messages, loading, send } = useChat();
 
@@ -69,11 +77,27 @@ const CompanionPanel = forwardRef<
   const mascotId = process.env.MASCOT ?? "cat";
   const mascotTheme = process.env.MASCOT_THEME ?? "dracula";
 
+  // Typewriter effect for the last AI message
+  const lastMsg = messages[messages.length - 1];
+  const lastAiText = lastMsg?.role === "model" ? lastMsg.text : "";
+  const { displayed: typedText, typing: typeRunning } = useTypewriter(lastAiText, 28);
+
+  // Mascot talks while loading OR while typewriter is still running
+  const mascotTalking = loading || typeRunning;
+
+  // Border pulse when focused (user is typing)
+  const pulseFrame = useAnimation({ intervalMs: 600 });
+  const borderColor = focused
+    ? pulseFrame % 2 === 0
+      ? theme.colors.primary
+      : theme.colors.accent
+    : theme.colors.primary;
+
   return (
     <Box
       flexDirection="column"
       borderStyle="round"
-      borderColor={theme.colors.primary}
+      borderColor={borderColor}
       paddingX={1}
       width="50%"
     >
@@ -84,29 +108,35 @@ const CompanionPanel = forwardRef<
           <MascotSprite
             mascotId={mascotId}
             themeId={mascotTheme}
-            state={loading ? "talking" : "idle"}
+            state={mascotTalking ? "talking" : "idle"}
           />
         </Box>
 
         {/* Content column */}
         <Box flexDirection="column" flexGrow={1}>
           <Text color={theme.colors.accent} bold>
-            AI Desk Companion
+            {AI_NAME}
           </Text>
           <Box flexDirection="column" marginTop={1} gap={0}>
             {visible.length === 0 && loading && (
               <Spinner label="AI is thinking..." color={theme.colors.foreground} />
             )}
-            {visible.map((m, i) => (
-              <Text
-                key={i}
-                color={m.role === "user" ? theme.colors.info : theme.colors.foreground}
-                wrap="wrap"
-              >
-                {m.role === "user" ? "> " : ""}
-                {m.text}
-              </Text>
-            ))}
+            {visible.map((m, i) => {
+              const isLast = i === visible.length - 1;
+              const isAi = m.role === "model";
+              // Apply typewriter only to the last AI message
+              const text = isLast && isAi ? typedText : m.text;
+              return (
+                <Text
+                  key={i}
+                  color={m.role === "user" ? theme.colors.info : theme.colors.foreground}
+                  wrap="wrap"
+                >
+                  {m.role === "user" ? "> " : ""}
+                  {text}
+                </Text>
+              );
+            })}
           </Box>
           <Box marginTop={1}>
             <Text color={theme.colors.mutedForeground}>
@@ -196,6 +226,7 @@ function PomodoroPanel({
   remaining,
   running,
   completed,
+  duration,
   onToggle,
   onReset,
 }: {
@@ -203,6 +234,7 @@ function PomodoroPanel({
   remaining: number;
   running: boolean;
   completed: boolean;
+  duration: number;
   onToggle: () => void;
   onReset: () => void;
 }) {
@@ -226,26 +258,95 @@ function PomodoroPanel({
       : theme.colors.mutedForeground;
 
   const labelColor = phase === "focus" ? theme.colors.primary : theme.colors.success;
+  const barColor = phase === "focus" ? theme.colors.primary : theme.colors.success;
 
   return (
     <Box
+      flexDirection="column"
       borderStyle="round"
       borderColor={theme.colors.border}
       paddingX={1}
-      gap={1}
+      paddingY={0}
     >
-      <Text color={labelColor} bold>
-        {phase === "focus" ? "Zen Pomodoro - Focus" : "Zen Pomodoro - Break"}
-      </Text>
-      <Text color={theme.colors.primary} bold>
-        {time}
-      </Text>
-      <Text color={statusColor}>[{statusLabel}]</Text>
-      <Text color={theme.colors.mutedForeground} dimColor>
-        {completed
-          ? "(press R to reset)"
-          : "(press Space to pause/resume · R to reset)"}
-      </Text>
+      <Box gap={1}>
+        <Text color={labelColor} bold>
+          {phase === "focus" ? "Zen Pomodoro - Focus" : "Zen Pomodoro - Break"}
+        </Text>
+        <Text color={theme.colors.primary} bold>
+          {time}
+        </Text>
+        <Text color={statusColor}>[{statusLabel}]</Text>
+        <Text color={theme.colors.mutedForeground} dimColor>
+          {completed
+            ? "(press R to reset)"
+            : "(press Space to pause/resume · R to reset)"}
+        </Text>
+      </Box>
+      <ProgressBar
+        value={duration - remaining}
+        total={duration}
+        width={50}
+        showPercent={false}
+        color={barColor}
+      />
+    </Box>
+  );
+}
+
+function SpotifyPanel() {
+  const theme = useTheme();
+  const { track, error } = useSpotify();
+
+  if (error) {
+    return (
+      <Box borderStyle="round" borderColor={theme.colors.error} paddingX={1}>
+        <Text color={theme.colors.error}>Spotify: {error}</Text>
+      </Box>
+    );
+  }
+
+  if (!track) {
+    return (
+      <Box borderStyle="round" borderColor={theme.colors.border} paddingX={1}>
+        <Text color={theme.colors.mutedForeground} dimColor>
+          ♪ Nothing playing
+        </Text>
+      </Box>
+    );
+  }
+
+  const progressSecs = Math.floor(track.progress / 1000);
+  const durationSecs = Math.floor(track.duration / 1000);
+  const fmt = (s: number) =>
+    `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+
+  return (
+    <Box
+      flexDirection="column"
+      borderStyle="round"
+      borderColor={theme.colors.border}
+      paddingX={1}
+    >
+      <Box gap={1}>
+        <Text color={theme.colors.success}>
+          {track.playing ? "♪" : "⏸"}
+        </Text>
+        <Text color={theme.colors.foreground} bold>
+          {track.title}
+        </Text>
+        <Text color={theme.colors.mutedForeground}>—</Text>
+        <Text color={theme.colors.mutedForeground}>{track.artist}</Text>
+        <Text color={theme.colors.mutedForeground} dimColor>
+          {fmt(progressSecs)}/{fmt(durationSecs)}
+        </Text>
+      </Box>
+      <ProgressBar
+        value={track.progress}
+        total={track.duration}
+        width={50}
+        showPercent={false}
+        color={theme.colors.success}
+      />
     </Box>
   );
 }
@@ -282,6 +383,7 @@ function ClockHeader() {
 
 function App() {
   const [chatInput, setChatInput] = useState("");
+  const [chatFocused, setChatFocused] = useState(false);
   const companionRef = useRef<CompanionActions>(null);
 
   const {
@@ -289,6 +391,7 @@ function App() {
     remaining,
     running,
     completed,
+    duration,
     toggleRunning: pomodoroToggle,
     reset: pomodoroReset,
   } = usePomodoro();
@@ -305,19 +408,22 @@ function App() {
 
   // Single input handler for the whole app — no conflicts
   useInput((input, key) => {
-    // Pomodoro: Space or R
-    if (input === " " || (input === "" && !key.return && !key.backspace && !key.delete && !key.escape && !key.ctrl && !key.meta)) {
-      pomodoroRef.current.toggle();
-      return;
-    }
-    if (input === "r" && !key.ctrl && !key.meta) {
-      pomodoroRef.current.reset();
-      return;
+    // Pomodoro: Space or R (only when chat is not focused)
+    if (!chatFocused) {
+      if (input === " " || (input === "" && !key.return && !key.backspace && !key.delete && !key.escape && !key.ctrl && !key.meta)) {
+        pomodoroRef.current.toggle();
+        return;
+      }
+      if (input === "r" && !key.ctrl && !key.meta) {
+        pomodoroRef.current.reset();
+        return;
+      }
     }
 
     // Chat: Enter to send
     if (key.return) {
       companionRef.current?.submit();
+      setChatFocused(false);
       return;
     }
 
@@ -327,9 +433,10 @@ function App() {
       return;
     }
 
-    // Escape — clear input
+    // Escape — clear input and unfocus
     if (key.escape) {
       companionRef.current?.clear();
+      setChatFocused(false);
       return;
     }
 
@@ -345,6 +452,7 @@ function App() {
       !key.tab
     ) {
       companionRef.current?.append(input);
+      setChatFocused(true);
       return;
     }
   });
@@ -353,14 +461,21 @@ function App() {
     <Box flexDirection="column" padding={1}>
       <ClockHeader />
       <Box flexDirection="row" gap={1}>
-        <CompanionPanel ref={companionRef} input={chatInput} onInput={setChatInput} />
+        <CompanionPanel
+          ref={companionRef}
+          input={chatInput}
+          onInput={setChatInput}
+          focused={chatFocused}
+        />
         <StatsPanel />
       </Box>
+      {SPOTIFY_ENABLED && <SpotifyPanel />}
       <PomodoroPanel
         phase={phase}
         remaining={remaining}
         running={running}
         completed={completed}
+        duration={duration}
         onToggle={pomodoroToggle}
         onReset={pomodoroReset}
       />
