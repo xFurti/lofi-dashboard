@@ -7,13 +7,13 @@
  *
  * Prerequisites:
  *   1. Create a Spotify app at https://developer.spotify.com/dashboard
- *   2. Add http://localhost:3000/callback as a Redirect URI in your app settings
+  *   2. Add http://127.0.0.1:3000/callback as a Redirect URI in your app settings
  *   3. Set SPOTIFY_CLIENT_ID and SPOTIFY_CLIENT_SECRET in your .env
  *      (or pass them as env vars: SPOTIFY_CLIENT_ID=xxx SPOTIFY_CLIENT_SECRET=yyy node scripts/spotify-auth.mjs)
  *
  * The script will:
  *   1. Print an authorization URL — open it in your browser
- *   2. Start a temporary server on localhost:3000
+ *   2. Start a temporary server on 127.0.0.1:3000
  *   3. Exchange the auth code for tokens
  *   4. Print your SPOTIFY_REFRESH_TOKEN to paste into .env
  */
@@ -41,7 +41,7 @@ if (existsSync(envPath)) {
 
 const CLIENT_ID = process.env.SPOTIFY_CLIENT_ID;
 const CLIENT_SECRET = process.env.SPOTIFY_CLIENT_SECRET;
-const REDIRECT_URI = "http://localhost:3000/callback";
+const REDIRECT_URI = "http://127.0.0.1:3000/callback";
 const SCOPES = "user-read-currently-playing user-read-playback-state";
 
 if (!CLIENT_ID || !CLIENT_SECRET) {
@@ -64,7 +64,7 @@ const authUrl =
 console.log("\n--- Spotify Auth Setup ---\n");
 console.log("1. Open this URL in your browser:\n");
 console.log("   " + authUrl + "\n");
-console.log("2. Authorize the app — you will be redirected to localhost:3000");
+console.log("2. Authorize the app — you will be redirected to 127.0.0.1:3000");
 console.log("3. Waiting for callback...\n");
 
 // Try to open the browser automatically
@@ -82,7 +82,7 @@ const server = createServer(async (req, res) => {
     return;
   }
 
-  const url = new URL(req.url, "http://localhost:3000");
+  const url = new URL(req.url, "http://127.0.0.1:3000");
   const code = url.searchParams.get("code");
   const error = url.searchParams.get("error");
 
@@ -135,7 +135,7 @@ const server = createServer(async (req, res) => {
   server.close();
 });
 
-server.listen(3000, () => {});
+server.listen(3000, "127.0.0.1", () => {});
 
 server.on("error", (err) => {
   console.error("Server error:", err.message);

@@ -6,7 +6,8 @@
   "scripts": {
     "dev": "tsx src/index.tsx",
     "start": "tsx src/index.tsx",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "spotify-setup": "node scripts/spotify-auth.mjs"
   },
   "keywords": [],
   "author": "",
