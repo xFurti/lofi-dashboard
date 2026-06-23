@@ -1,5 +1,5 @@
 import "dotenv/config";
-import React, { useState, useCallback } from "react";
+import React, { useState, useCallback, useRef, useImperativeHandle, forwardRef } from "react";
 import { render, Box, Text } from "ink";
 import { ThemeProvider, useTheme } from "@/components/ui/theme-provider";
 import { draculaTheme } from "@/lib/terminal-themes/dracula";
@@ -11,13 +11,29 @@ import { useGitStats } from "@/lib/useGitStats";
 import { useClock } from "@/lib/useClock";
 import { usePomodoro } from "@/lib/usePomodoro";
 
-function CompanionPanel({
-  input,
-  onInput,
-}: {
-  input: string;
-  onInput: React.Dispatch<React.SetStateAction<string>>;
-}) {
+// Validazione API key all'avvio
+if (!process.env.GEMINI_API_KEY) {
+  console.error(
+    "Errore: GEMINI_API_KEY non trovata. Copia .env.example in .env e inserisci la tua chiave."
+  );
+  process.exit(1);
+}
+
+// Interfaccia esposta via ref da CompanionPanel
+interface CompanionActions {
+  submit: () => void;
+  append: (ch: string) => void;
+  backspace: () => void;
+  clear: () => void;
+}
+
+const CompanionPanel = forwardRef<
+  CompanionActions,
+  {
+    input: string;
+    onInput: React.Dispatch<React.SetStateAction<string>>;
+  }
+>(function CompanionPanel({ input, onInput }, ref) {
   const theme = useTheme();
   const { messages, loading, send } = useChat();
 
@@ -40,10 +56,15 @@ function CompanionPanel({
     onInput("");
   }, [onInput]);
 
-  // Espone le azioni per l'handler globale in App
-  (CompanionPanel as any).actions = { submit, append, backspace, clear };
+  // Espone le azioni al componente padre tramite ref
+  useImperativeHandle(ref, () => ({ submit, append, backspace, clear }), [
+    submit,
+    append,
+    backspace,
+    clear,
+  ]);
 
-  const visibili = messages.slice(-4);
+  const visibili = messages.slice(-3);
 
   return (
     <Box
@@ -64,7 +85,7 @@ function CompanionPanel({
           <Text
             key={i}
             color={m.role === "user" ? theme.colors.info : theme.colors.foreground}
-            wrap="truncate"
+            wrap="wrap"
           >
             {m.role === "user" ? "> " : ""}
             {m.text}
@@ -85,7 +106,7 @@ function CompanionPanel({
       </Box>
     </Box>
   );
-}
+});
 
 function StatistichePanel() {
   const theme = useTheme();
@@ -104,6 +125,15 @@ function StatistichePanel() {
       {loading || !stats ? (
         <Box marginTop={1}>
           <Spinner label="Caricamento statistiche..." color={theme.colors.foreground} />
+        </Box>
+      ) : stats.error ? (
+        <Box marginTop={1} flexDirection="column" gap={1}>
+          <Text color={theme.colors.error} wrap="wrap">
+            {stats.error}
+          </Text>
+          <Text color={theme.colors.mutedForeground} dimColor>
+            Imposta STATS_PATH nel file .env
+          </Text>
         </Box>
       ) : (
         <Box flexDirection="column" marginTop={1} gap={1}>
@@ -144,14 +174,21 @@ function StatistichePanel() {
 }
 
 function PomodoroPanel({
+  fase,
+  remaining,
+  running,
+  completed,
   onToggle,
   onReset,
 }: {
+  fase: "focus" | "pausa";
+  remaining: number;
+  running: boolean;
+  completed: boolean;
   onToggle: () => void;
   onReset: () => void;
 }) {
   const theme = useTheme();
-  const { fase, remaining, running, completed, durata } = usePomodoro();
 
   const padNum = (n: number) => String(n).padStart(2, "0");
   const m = Math.floor((remaining % 3600) / 60);
@@ -225,19 +262,32 @@ function ClockHeader() {
 }
 
 function App() {
-  const theme = useTheme();
   const [chatInput, setChatInput] = useState("");
+  const companionRef = useRef<CompanionActions>(null);
 
-  const pomodoroRef = React.useRef<{
+  const {
+    fase,
+    remaining,
+    running,
+    completed,
+    toggleRunning: pomodoroToggle,
+    reset: pomodoroReset,
+  } = usePomodoro();
+
+  const pomodoroRef = useRef<{
     toggle: () => void;
     reset: () => void;
   }>({ toggle: () => {}, reset: () => {} });
 
+  pomodoroRef.current = {
+    toggle: pomodoroToggle,
+    reset: pomodoroReset,
+  };
+
   // Unico handler per tutta l'app — nessun conflitto
   useInput((input, key) => {
     // Pomodoro: Spazio o R
-    if (input === "" && key.return === false) {
-      // Spazio (input vuoto, non un tasto speciale)
+    if (input === " " || (input === "" && !key.return && !key.backspace && !key.delete && !key.escape && !key.ctrl && !key.meta)) {
       pomodoroRef.current.toggle();
       return;
     }
@@ -248,24 +298,19 @@ function App() {
 
     // Chat: Enter
     if (key.return) {
-      if (chatInput.trim()) {
-        const panel = CompanionPanel as any;
-        if (panel.actions?.submit) panel.actions.submit();
-      }
+      companionRef.current?.submit();
       return;
     }
 
     // Backspace
     if (key.backspace || key.delete) {
-      const panel = CompanionPanel as any;
-      if (panel.actions?.backspace) panel.actions.backspace();
+      companionRef.current?.backspace();
       return;
     }
 
     // Escape — pulisci input
     if (key.escape) {
-      const panel = CompanionPanel as any;
-      if (panel.actions?.clear) panel.actions.clear();
+      companionRef.current?.clear();
       return;
     }
 
@@ -280,30 +325,26 @@ function App() {
       !key.rightArrow &&
       !key.tab
     ) {
-      const panel = CompanionPanel as any;
-      if (panel.actions?.append) panel.actions.append(input);
+      companionRef.current?.append(input);
       return;
     }
   });
-
-  const {
-    toggleRunning: pomodoroToggle,
-    reset: pomodoroReset,
-  } = usePomodoro();
-
-  pomodoroRef.current = {
-    toggle: pomodoroToggle,
-    reset: pomodoroReset,
-  };
 
   return (
     <Box flexDirection="column" padding={1}>
       <ClockHeader />
       <Box flexDirection="row" gap={1}>
-        <CompanionPanel input={chatInput} onInput={setChatInput} />
+        <CompanionPanel ref={companionRef} input={chatInput} onInput={setChatInput} />
         <StatistichePanel />
       </Box>
-      <PomodoroPanel onToggle={pomodoroToggle} onReset={pomodoroReset} />
+      <PomodoroPanel
+        fase={fase}
+        remaining={remaining}
+        running={running}
+        completed={completed}
+        onToggle={pomodoroToggle}
+        onReset={pomodoroReset}
+      />
     </Box>
   );
 }
