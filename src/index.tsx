@@ -432,16 +432,19 @@ function App() {
 
       // Spotify: B = previous, N = next, M = play/pause
       if (SPOTIFY_ENABLED) {
+        const safeSpotify = (fn: () => Promise<void>) => {
+          fn().catch((err) => console.error("[Spotify]", err.message));
+        };
         if (input === "n") {
-          spotifyNext();
+          safeSpotify(spotifyNext);
           return;
         }
         if (input === "b") {
-          spotifyPrevious();
+          safeSpotify(spotifyPrevious);
           return;
         }
         if (input === "m") {
-          spotifyTogglePlay(spotifyPlayingRef.current);
+          safeSpotify(() => spotifyTogglePlay(spotifyPlayingRef.current));
           return;
         }
       }

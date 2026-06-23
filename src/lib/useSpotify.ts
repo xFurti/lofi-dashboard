@@ -58,11 +58,20 @@ async function refreshAccessToken(): Promise<string> {
 }
 
 async function fetchCurrentlyPlaying(): Promise<SpotifyTrack | null> {
-  const token = await refreshAccessToken();
+  let token = await refreshAccessToken();
 
-  const res = await fetch("https://api.spotify.com/v1/me/player/currently-playing", {
+  let res = await fetch("https://api.spotify.com/v1/me/player/currently-playing", {
     headers: { Authorization: `Bearer ${token}` },
   });
+
+  // If 401, token may be stale — clear cache and retry once
+  if (res.status === 401) {
+    tokenCache = null;
+    token = await refreshAccessToken();
+    res = await fetch("https://api.spotify.com/v1/me/player/currently-playing", {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+  }
 
   // 204 = nothing playing
   if (res.status === 204 || res.status === 202) return null;
@@ -83,12 +92,23 @@ async function fetchCurrentlyPlaying(): Promise<SpotifyTrack | null> {
 }
 
 async function apiCall(endpoint: string, method: string): Promise<void> {
-  const token = await refreshAccessToken();
-  const res = await fetch(`https://api.spotify.com/v1${endpoint}`, {
+  let token = await refreshAccessToken();
+  let res = await fetch(`https://api.spotify.com/v1${endpoint}`, {
     method,
     headers: { Authorization: `Bearer ${token}` },
   });
-  // 204 = success (no content), 404 = no active device
+
+  // If 401, token may be stale — clear cache and retry once
+  if (res.status === 401) {
+    tokenCache = null;
+    token = await refreshAccessToken();
+    res = await fetch(`https://api.spotify.com/v1${endpoint}`, {
+      method,
+      headers: { Authorization: `Bearer ${token}` },
+    });
+  }
+
+  // 204 = success (no content), 200 = ok, 404 = no active device
   if (res.status !== 204 && res.status !== 200 && res.status !== 404) {
     throw new Error(`Spotify API error: ${res.status}`);
   }
