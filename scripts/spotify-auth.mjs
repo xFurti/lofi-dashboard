@@ -42,7 +42,7 @@ if (existsSync(envPath)) {
 
 const CLIENT_ID = process.env.SPOTIFY_CLIENT_ID;
 const CLIENT_SECRET = process.env.SPOTIFY_CLIENT_SECRET;
-const REDIRECT_URI = "http://127.0.0.1:3000/callback";
+const REDIRECT_URI = process.env.SPOTIFY_REDIRECT_URI || "http://127.0.0.1:3000/callback";
 const SCOPES = "user-read-currently-playing user-read-playback-state";
 
 if (!CLIENT_ID || !CLIENT_SECRET) {
@@ -53,16 +53,22 @@ if (!CLIENT_ID || !CLIENT_SECRET) {
   process.exit(1);
 }
 
-const authUrl =
-  "https://accounts.spotify.com/authorize?" +
-  new URLSearchParams({
+const params = new URLSearchParams({
     client_id: CLIENT_ID,
     response_type: "code",
     redirect_uri: REDIRECT_URI,
     scope: SCOPES,
-  }).toString();
+  });
+
+const authUrl = "https://accounts.spotify.com/authorize?" + params.toString();
 
 console.log("\n--- Spotify Auth Setup ---\n");
+console.log("Redirect URI (must match your Spotify app settings exactly):");
+console.log("   " + REDIRECT_URI);
+console.log("   Length: " + REDIRECT_URI.length + " chars");
+console.log("   Hex: " + Buffer.from(REDIRECT_URI).toString("hex") + "\n");
+console.log("Redirect URI from params (decoded):");
+console.log("   " + params.get("redirect_uri") + "\n");
 console.log("1. Open this URL in your browser:\n");
 console.log("   " + authUrl + "\n");
 console.log("2. Authorize the app — you will be redirected to 127.0.0.1:3000");
