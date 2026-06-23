@@ -1,10 +1,11 @@
 import "dotenv/config";
-import React from "react";
+import React, { useState } from "react";
 import { render, Box, Text } from "ink";
 import { ThemeProvider, useTheme } from "@/components/ui/theme-provider";
 import { draculaTheme } from "@/lib/terminal-themes/dracula";
 import { Spinner } from "@/components/ui/spinner";
 import { BarChart } from "@/components/ui/bar-chart";
+import { Timer } from "@/components/ui/timer";
 import { useCompanion } from "@/lib/useCompanion";
 import { useGitStats } from "@/lib/useGitStats";
 
@@ -89,6 +90,27 @@ function StatistichePanel() {
   );
 }
 
+function PomodoroPanel() {
+  const theme = useTheme();
+  const [fase, setFase] = useState<"focus" | "pausa">("focus");
+  const durataFocus = 25 * 60;
+  const durataPausa = 5 * 60;
+  const durata = fase === "focus" ? durataFocus : durataPausa;
+
+  return (
+    <Box borderStyle="round" borderColor={theme.colors.border} paddingX={1}>
+      <Timer
+        duration={durata}
+        format="ms"
+        label={fase === "focus" ? "Zen Pomodoro - Focus" : "Zen Pomodoro - Pausa"}
+        autoStart={fase === "focus"}
+        color={fase === "focus" ? theme.colors.primary : theme.colors.success}
+        onComplete={() => setFase((f) => (f === "focus" ? "pausa" : "focus"))}
+      />
+    </Box>
+  );
+}
+
 function App() {
   const theme = useTheme();
   return (
@@ -97,12 +119,7 @@ function App() {
         <CompanionPanel />
         <StatistichePanel />
       </Box>
-      <Box borderStyle="round" borderColor={theme.colors.border} paddingX={1}>
-        <Text color={theme.colors.border} bold>
-          Zen Pomodoro
-        </Text>
-        <Text dimColor> (placeholder — progress bar in futuro)</Text>
-      </Box>
+      <PomodoroPanel />
     </Box>
   );
 }
