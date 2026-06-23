@@ -19,6 +19,7 @@
  */
 
 import { createServer } from "node:http";
+import { exec } from "node:child_process";
 import { readFileSync, existsSync } from "node:fs";
 import { resolve, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -68,12 +69,15 @@ console.log("2. Authorize the app — you will be redirected to 127.0.0.1:3000")
 console.log("3. Waiting for callback...\n");
 
 // Try to open the browser automatically
-const opener =
-  process.platform === "win32" ? "start" :
-  process.platform === "darwin" ? "open" : "xdg-open";
-
-const { exec } = await import("node:child_process");
-exec(`${opener} "${authUrl}"`);
+if (process.platform === "win32") {
+  // Windows: use `start ""` (empty title) and escape `&` with `^` for cmd.exe
+  const escaped = authUrl.replaceAll("&", "^&");
+  exec(`start "" "${escaped}"`);
+} else if (process.platform === "darwin") {
+  exec(`open "${authUrl}"`);
+} else {
+  exec(`xdg-open "${authUrl}"`);
+}
 
 const server = createServer(async (req, res) => {
   if (!req.url?.startsWith("/callback")) {
