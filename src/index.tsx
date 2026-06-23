@@ -8,6 +8,7 @@ import { BarChart } from "@/components/ui/bar-chart";
 import { Timer } from "@/components/ui/timer";
 import { useCompanion } from "@/lib/useCompanion";
 import { useGitStats } from "@/lib/useGitStats";
+import { useClock } from "@/lib/useClock";
 
 function CompanionPanel() {
   const theme = useTheme();
@@ -111,10 +112,40 @@ function PomodoroPanel() {
   );
 }
 
+function ClockHeader() {
+  const theme = useTheme();
+  const now = useClock();
+  const ora = now.toLocaleTimeString("it-IT");
+  const data = now.toLocaleDateString("it-IT", {
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+  });
+  const oraGiorno = now.getHours();
+  const saluto =
+    oraGiorno < 12
+      ? "Buongiorno"
+      : oraGiorno < 18
+        ? "Buon pomeriggio"
+        : "Buonasera";
+  return (
+    <Box justifyContent="center">
+      <Text color={theme.colors.accent} bold>
+        {saluto}
+      </Text>
+      <Text color={theme.colors.foreground}> - {data} - </Text>
+      <Text color={theme.colors.primary} bold>
+        {ora}
+      </Text>
+    </Box>
+  );
+}
+
 function App() {
   const theme = useTheme();
   return (
     <Box flexDirection="column" padding={1} gap={1}>
+      <ClockHeader />
       <Box flexDirection="row" gap={1}>
         <CompanionPanel />
         <StatistichePanel />
