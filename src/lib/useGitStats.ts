@@ -4,15 +4,15 @@ import { readdir, stat } from "node:fs/promises";
 import { join, extname, basename } from "node:path";
 
 export interface GitStats {
-  commitPerGiorno: { label: string; value: number }[];
+  commitsByDay: { label: string; value: number }[];
   totalCommit: number;
   totalFile: number;
-  lingue: { label: string; value: number }[];
-  ultimiCommit: string[];
+  languages: { label: string; value: number }[];
+  recentCommits: string[];
   error?: string;
 }
 
-const GIORNI = ["dom", "lun", "mar", "mer", "gio", "ven", "sab"];
+const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
 function execAsync(cmd: string, cwd: string): Promise<{ out: string; err: string | null }> {
   return new Promise((resolve) => {
@@ -22,26 +22,26 @@ function execAsync(cmd: string, cwd: string): Promise<{ out: string; err: string
   });
 }
 
-async function contaCommitPerGiorno(cwd: string): Promise<{ label: string; value: number }[]> {
+async function countCommitsByDay(cwd: string): Promise<{ label: string; value: number }[]> {
   const { out } = await execAsync(
     'git log --since="7 days ago" --pretty=format:"%ad" --date=format:"%w"',
     cwd
   );
-  const conteggio = [0, 0, 0, 0, 0, 0, 0];
-  for (const riga of out.split("\n")) {
-    const g = Number.parseInt(riga.trim(), 10);
-    if (!Number.isNaN(g)) conteggio[g] += 1;
+  const counts = [0, 0, 0, 0, 0, 0, 0];
+  for (const line of out.split("\n")) {
+    const d = Number.parseInt(line.trim(), 10);
+    if (!Number.isNaN(d)) counts[d] += 1;
   }
-  const oggi = new Date().getDay();
-  const risultato: { label: string; value: number }[] = [];
+  const today = new Date().getDay();
+  const result: { label: string; value: number }[] = [];
   for (let i = 6; i >= 0; i -= 1) {
-    const g = (oggi - i + 7) % 7;
-    risultato.push({ label: GIORNI[g], value: conteggio[g] });
+    const d = (today - i + 7) % 7;
+    result.push({ label: DAYS[d], value: counts[d] });
   }
-  return risultato;
+  return result;
 }
 
-async function contaTotalCommit(cwd: string): Promise<number> {
+async function countTotalCommits(cwd: string): Promise<number> {
   const { out } = await execAsync("git rev-list --count HEAD", cwd);
   return Number.parseInt(out.trim(), 10) || 0;
 }
@@ -51,8 +51,8 @@ async function isGitRepo(cwd: string): Promise<boolean> {
   return out.trim().length > 0;
 }
 
-// Trova tutte le repo git dirette dentro una cartella contenitore
-async function trovaRepo(basePath: string): Promise<string[]> {
+// Find all direct git repos inside a container folder
+async function findRepos(basePath: string): Promise<string[]> {
   let entries: string[];
   try {
     entries = await readdir(basePath);
@@ -77,7 +77,7 @@ async function trovaRepo(basePath: string): Promise<string[]> {
   return repos.sort();
 }
 
-async function raccogliFile(dir: string): Promise<string[]> {
+async function collectFiles(dir: string): Promise<string[]> {
   const files: string[] = [];
   let entries: string[];
   try {
@@ -95,7 +95,7 @@ async function raccogliFile(dir: string): Promise<string[]> {
       continue;
     }
     if (s.isDirectory()) {
-      files.push(...(await raccogliFile(full)));
+      files.push(...(await collectFiles(full)));
     } else {
       files.push(full);
     }
@@ -103,11 +103,11 @@ async function raccogliFile(dir: string): Promise<string[]> {
   return files;
 }
 
-function contaLingue(files: string[]): { label: string; value: number }[] {
-  const mappa: Record<string, number> = {};
+function countLanguages(files: string[]): { label: string; value: number }[] {
+  const map: Record<string, number> = {};
   for (const f of files) {
     const ext = extname(f).toLowerCase();
-    const lingua =
+    const lang =
       ext === ".ts" || ext === ".tsx"
         ? "TypeScript"
         : ext === ".js" || ext === ".jsx"
@@ -120,98 +120,98 @@ function contaLingue(files: string[]): { label: string; value: number }[] {
                 ? "CSS"
                 : ext === ".html"
                   ? "HTML"
-                  : "Altro";
-    mappa[lingua] = (mappa[lingua] ?? 0) + 1;
+                  : "Other";
+    map[lang] = (map[lang] ?? 0) + 1;
   }
-  return Object.entries(mappa)
+  return Object.entries(map)
     .map(([label, value]) => ({ label, value }))
     .sort((a, b) => b.value - a.value)
     .slice(0, 5);
 }
 
-async function getUltimiCommit(cwd: string): Promise<string[]> {
+async function getRecentCommits(cwd: string): Promise<string[]> {
   const { out } = await execAsync('git log -5 --pretty=format:"%h %s"', cwd);
   return out.split("\n").filter(Boolean);
 }
 
-// Aggrega commit per giorno da più repo
-function aggrega(
-  tutti: { label: string; value: number }[][]
+// Aggregate commits per day from multiple repos
+function aggregateByDay(
+  all: { label: string; value: number }[][]
 ): { label: string; value: number }[] {
-  if (tutti.length === 0) return GIORNI.map((g) => ({ label: g, value: 0 }));
-  const base = tutti[0].map((item) => ({ ...item }));
-  for (let r = 1; r < tutti.length; r++) {
+  if (all.length === 0) return DAYS.map((d) => ({ label: d, value: 0 }));
+  const base = all[0].map((item) => ({ ...item }));
+  for (let r = 1; r < all.length; r++) {
     for (let i = 0; i < base.length; i++) {
-      base[i].value += tutti[r][i]?.value ?? 0;
+      base[i].value += all[r][i]?.value ?? 0;
     }
   }
   return base;
 }
 
-async function raccogliStats(): Promise<GitStats> {
+async function collectStats(): Promise<GitStats> {
   const basePath = process.env.STATS_PATH || ".";
 
-  // Controlla se basePath è direttamente una repo
+  // Check if basePath is directly a git repo
   const isRepo = await isGitRepo(basePath);
 
   if (isRepo) {
-    // Modalità singola repo
-    const [commitPerGiorno, totalCommit, files, ultimiCommit] = await Promise.all([
-      contaCommitPerGiorno(basePath),
-      contaTotalCommit(basePath),
-      raccogliFile(basePath),
-      getUltimiCommit(basePath),
+    // Single repo mode
+    const [commitsByDay, totalCommit, files, recentCommits] = await Promise.all([
+      countCommitsByDay(basePath),
+      countTotalCommits(basePath),
+      collectFiles(basePath),
+      getRecentCommits(basePath),
     ]);
     return {
-      commitPerGiorno,
+      commitsByDay,
       totalCommit,
       totalFile: files.length,
-      lingue: contaLingue(files),
-      ultimiCommit,
+      languages: countLanguages(files),
+      recentCommits,
     };
   }
 
-  // Modalità cartella contenitore — cerca repo nelle sottocartelle
-  const repos = await trovaRepo(basePath);
+  // Container folder mode — find repos in subdirectories
+  const repos = await findRepos(basePath);
 
   if (repos.length === 0) {
     return {
-      commitPerGiorno: GIORNI.map((g) => ({ label: g, value: 0 })),
+      commitsByDay: DAYS.map((d) => ({ label: d, value: 0 })),
       totalCommit: 0,
       totalFile: 0,
-      lingue: [],
-      ultimiCommit: [],
-      error: `Nessuna repo git trovata in "${basePath}". Controlla STATS_PATH nel .env.`,
+      languages: [],
+      recentCommits: [],
+      error: `No git repos found in "${basePath}". Check STATS_PATH in your .env file.`,
     };
   }
 
-  // Aggrega dati da tutte le repo in parallelo
-  const risultati = await Promise.all(
+  // Aggregate data from all repos in parallel
+  const results = await Promise.all(
     repos.map(async (repo) => {
-      const [cpg, tc, files, uc] = await Promise.all([
-        contaCommitPerGiorno(repo),
-        contaTotalCommit(repo),
-        raccogliFile(repo),
-        getUltimiCommit(repo),
+      const [cbd, tc, files, rc] = await Promise.all([
+        countCommitsByDay(repo),
+        countTotalCommits(repo),
+        collectFiles(repo),
+        getRecentCommits(repo),
       ]);
-      return { cpg, tc, files, uc };
+      return { cbd, tc, files, rc };
     })
   );
 
-  const allFiles = risultati.flatMap((r) => r.files);
-  // Ultimi commit recenti da tutte le repo, con nome repo
-  const ultimiCommit = risultati
+  const allFiles = results.flatMap((r) => r.files);
+  // Recent commits from all repos, prefixed with repo name
+  const recentCommits = results
     .flatMap((r, i) =>
-      r.uc.map((c) => `[${basename(repos[i])}] ${c}`)
+      r.rc.map((c) => `[${basename(repos[i])}] ${c}`)
     )
     .slice(0, 5);
 
   return {
-    commitPerGiorno: aggrega(risultati.map((r) => r.cpg)),
-    totalCommit: risultati.reduce((s, r) => s + r.tc, 0),
+    commitsByDay: aggregateByDay(results.map((r) => r.cbd)),
+    totalCommit: results.reduce((s, r) => s + r.tc, 0),
     totalFile: allFiles.length,
-    lingue: contaLingue(allFiles),
-    ultimiCommit,
+    languages: countLanguages(allFiles),
+    recentCommits,
   };
 }
 
@@ -222,8 +222,8 @@ export function useGitStats(intervalMs = 60_000) {
   useEffect(() => {
     let cancelled = false;
 
-    const aggiorna = () => {
-      raccogliStats().then((s) => {
+    const update = () => {
+      collectStats().then((s) => {
         if (!cancelled) {
           setStats(s);
           setLoading(false);
@@ -231,8 +231,8 @@ export function useGitStats(intervalMs = 60_000) {
       });
     };
 
-    aggiorna();
-    const id = setInterval(aggiorna, intervalMs);
+    update();
+    const id = setInterval(update, intervalMs);
     return () => {
       cancelled = true;
       clearInterval(id);

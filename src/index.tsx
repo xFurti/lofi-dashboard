@@ -11,15 +11,15 @@ import { useGitStats } from "@/lib/useGitStats";
 import { useClock } from "@/lib/useClock";
 import { usePomodoro } from "@/lib/usePomodoro";
 
-// Validazione API key all'avvio
+// Validate API key at startup
 if (!process.env.GEMINI_API_KEY) {
   console.error(
-    "Errore: GEMINI_API_KEY non trovata. Copia .env.example in .env e inserisci la tua chiave."
+    "Error: GEMINI_API_KEY not found. Copy .env.example to .env and add your key."
   );
   process.exit(1);
 }
 
-// Interfaccia esposta via ref da CompanionPanel
+// Actions exposed via ref from CompanionPanel
 interface CompanionActions {
   submit: () => void;
   append: (ch: string) => void;
@@ -56,7 +56,7 @@ const CompanionPanel = forwardRef<
     onInput("");
   }, [onInput]);
 
-  // Espone le azioni al componente padre tramite ref
+  // Expose actions to parent via ref
   useImperativeHandle(ref, () => ({ submit, append, backspace, clear }), [
     submit,
     append,
@@ -64,7 +64,7 @@ const CompanionPanel = forwardRef<
     clear,
   ]);
 
-  const visibili = messages.slice(-3);
+  const visible = messages.slice(-3);
 
   return (
     <Box
@@ -78,10 +78,10 @@ const CompanionPanel = forwardRef<
         AI Desk Companion
       </Text>
       <Box flexDirection="column" marginTop={1} gap={0}>
-        {visibili.length === 0 && loading && (
-          <Spinner label="L'AI sta pensando..." color={theme.colors.foreground} />
+        {visible.length === 0 && loading && (
+          <Spinner label="AI is thinking..." color={theme.colors.foreground} />
         )}
-        {visibili.map((m, i) => (
+        {visible.map((m, i) => (
           <Text
             key={i}
             color={m.role === "user" ? theme.colors.info : theme.colors.foreground}
@@ -100,7 +100,7 @@ const CompanionPanel = forwardRef<
         {loading && (
           <Text color={theme.colors.mutedForeground} dimColor>
             {" "}
-            (scrivendo...)
+            (typing...)
           </Text>
         )}
       </Box>
@@ -108,7 +108,7 @@ const CompanionPanel = forwardRef<
   );
 });
 
-function StatistichePanel() {
+function StatsPanel() {
   const theme = useTheme();
   const { stats, loading } = useGitStats();
   return (
@@ -120,11 +120,11 @@ function StatistichePanel() {
       width="50%"
     >
       <Text color={theme.colors.accent} bold>
-        Statistiche
+        Statistics
       </Text>
       {loading || !stats ? (
         <Box marginTop={1}>
-          <Spinner label="Caricamento statistiche..." color={theme.colors.foreground} />
+          <Spinner label="Loading statistics..." color={theme.colors.foreground} />
         </Box>
       ) : stats.error ? (
         <Box marginTop={1} flexDirection="column" gap={1}>
@@ -132,35 +132,35 @@ function StatistichePanel() {
             {stats.error}
           </Text>
           <Text color={theme.colors.mutedForeground} dimColor>
-            Imposta STATS_PATH nel file .env
+            Set STATS_PATH in your .env file
           </Text>
         </Box>
       ) : (
         <Box flexDirection="column" marginTop={1} gap={1}>
           <BarChart
-            data={stats.commitPerGiorno}
+            data={stats.commitsByDay}
             width={34}
-            title="Commit (7gg)"
+            title="Commits (7d)"
           />
           <Text color={theme.colors.mutedForeground}>
-            Totale: {stats.totalCommit} commit · {stats.totalFile} file
+            Total: {stats.totalCommit} commits · {stats.totalFile} files
           </Text>
           <Box flexDirection="column">
             <Text color={theme.colors.primary} bold>
-              Linguaggi
+              Languages
             </Text>
-            {stats.lingue.map((l) => (
+            {stats.languages.map((l) => (
               <Text key={l.label} color={theme.colors.foreground}>
                 {l.label}: {l.value}
               </Text>
             ))}
           </Box>
-          {stats.ultimiCommit.length > 0 && (
+          {stats.recentCommits.length > 0 && (
             <Box flexDirection="column">
               <Text color={theme.colors.primary} bold>
-                Ultimi commit
+                Recent commits
               </Text>
-              {stats.ultimiCommit.slice(0, 3).map((c, i) => (
+              {stats.recentCommits.slice(0, 3).map((c, i) => (
                 <Text key={i} color={theme.colors.foreground}>
                   {c}
                 </Text>
@@ -174,14 +174,14 @@ function StatistichePanel() {
 }
 
 function PomodoroPanel({
-  fase,
+  phase,
   remaining,
   running,
   completed,
   onToggle,
   onReset,
 }: {
-  fase: "focus" | "pausa";
+  phase: "focus" | "break";
   remaining: number;
   running: boolean;
   completed: boolean;
@@ -193,13 +193,13 @@ function PomodoroPanel({
   const padNum = (n: number) => String(n).padStart(2, "0");
   const m = Math.floor((remaining % 3600) / 60);
   const s = remaining % 60;
-  const tempo = `${padNum(m)}:${padNum(s)}`;
+  const time = `${padNum(m)}:${padNum(s)}`;
 
   const statusLabel = completed
-    ? "Fatto!"
+    ? "Done!"
     : running
-      ? "In corso"
-      : "In pausa";
+      ? "Running"
+      : "Paused";
 
   const statusColor = completed
     ? theme.colors.success
@@ -207,7 +207,7 @@ function PomodoroPanel({
       ? theme.colors.primary
       : theme.colors.mutedForeground;
 
-  const labelColor = fase === "focus" ? theme.colors.primary : theme.colors.success;
+  const labelColor = phase === "focus" ? theme.colors.primary : theme.colors.success;
 
   return (
     <Box
@@ -217,16 +217,16 @@ function PomodoroPanel({
       gap={1}
     >
       <Text color={labelColor} bold>
-        {fase === "focus" ? "Zen Pomodoro - Focus" : "Zen Pomodoro - Pausa"}
+        {phase === "focus" ? "Zen Pomodoro - Focus" : "Zen Pomodoro - Break"}
       </Text>
       <Text color={theme.colors.primary} bold>
-        {tempo}
+        {time}
       </Text>
       <Text color={statusColor}>[{statusLabel}]</Text>
       <Text color={theme.colors.mutedForeground} dimColor>
         {completed
-          ? "(premi R per resettare)"
-          : "(premi Spazio per pausa/avvio · R per resettare)"}
+          ? "(press R to reset)"
+          : "(press Space to pause/resume · R to reset)"}
       </Text>
     </Box>
   );
@@ -235,27 +235,28 @@ function PomodoroPanel({
 function ClockHeader() {
   const theme = useTheme();
   const now = useClock();
-  const ora = now.toLocaleTimeString("it-IT");
-  const data = now.toLocaleDateString("it-IT", {
+  const locale = process.env.LOCALE || "en-US";
+  const time = now.toLocaleTimeString(locale);
+  const date = now.toLocaleDateString(locale, {
     weekday: "long",
     day: "numeric",
     month: "long",
   });
-  const oraGiorno = now.getHours();
-  const saluto =
-    oraGiorno < 12
-      ? "Buongiorno"
-      : oraGiorno < 18
-        ? "Buon pomeriggio"
-        : "Buonasera";
+  const hour = now.getHours();
+  const greeting =
+    hour < 12
+      ? "Good morning"
+      : hour < 18
+        ? "Good afternoon"
+        : "Good evening";
   return (
     <Box flexShrink={0} justifyContent="center">
       <Text color={theme.colors.accent} bold>
-        {saluto}
+        {greeting}
       </Text>
-      <Text color={theme.colors.foreground}> - {data} - </Text>
+      <Text color={theme.colors.foreground}> - {date} - </Text>
       <Text color={theme.colors.primary} bold>
-        {ora}
+        {time}
       </Text>
     </Box>
   );
@@ -266,7 +267,7 @@ function App() {
   const companionRef = useRef<CompanionActions>(null);
 
   const {
-    fase,
+    phase,
     remaining,
     running,
     completed,
@@ -284,9 +285,9 @@ function App() {
     reset: pomodoroReset,
   };
 
-  // Unico handler per tutta l'app — nessun conflitto
+  // Single input handler for the whole app — no conflicts
   useInput((input, key) => {
-    // Pomodoro: Spazio o R
+    // Pomodoro: Space or R
     if (input === " " || (input === "" && !key.return && !key.backspace && !key.delete && !key.escape && !key.ctrl && !key.meta)) {
       pomodoroRef.current.toggle();
       return;
@@ -296,25 +297,25 @@ function App() {
       return;
     }
 
-    // Chat: Enter
+    // Chat: Enter to send
     if (key.return) {
       companionRef.current?.submit();
       return;
     }
 
-    // Backspace
+    // Backspace to delete
     if (key.backspace || key.delete) {
       companionRef.current?.backspace();
       return;
     }
 
-    // Escape — pulisci input
+    // Escape — clear input
     if (key.escape) {
       companionRef.current?.clear();
       return;
     }
 
-    // Caratteri normali — ignora frecce, tab, ecc
+    // Regular characters — ignore arrows, tab, etc.
     if (
       input &&
       !key.ctrl &&
@@ -335,10 +336,10 @@ function App() {
       <ClockHeader />
       <Box flexDirection="row" gap={1}>
         <CompanionPanel ref={companionRef} input={chatInput} onInput={setChatInput} />
-        <StatistichePanel />
+        <StatsPanel />
       </Box>
       <PomodoroPanel
-        fase={fase}
+        phase={phase}
         remaining={remaining}
         running={running}
         completed={completed}

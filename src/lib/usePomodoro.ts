@@ -2,22 +2,22 @@ import { useState, useCallback } from "react";
 import { useInterval } from "@/hooks/use-interval";
 
 interface UsePomodoroReturn {
-  fase: "focus" | "pausa";
+  phase: "focus" | "break";
   remaining: number;
   running: boolean;
   completed: boolean;
   toggleRunning: () => void;
   reset: () => void;
-  durata: number;
+  duration: number;
 }
 
 export function usePomodoro(): UsePomodoroReturn {
-  const [fase, setFase] = useState<"focus" | "pausa">("focus");
-  const durataFocus = 25 * 60;
-  const durataPausa = 5 * 60;
+  const [phase, setPhase] = useState<"focus" | "break">("focus");
+  const focusDuration = 25 * 60;
+  const breakDuration = 5 * 60;
 
-  const durata = fase === "focus" ? durataFocus : durataPausa;
-  const [remaining, setRemaining] = useState(durata);
+  const duration = phase === "focus" ? focusDuration : breakDuration;
+  const [remaining, setRemaining] = useState(duration);
   const [running, setRunning] = useState(false);
   const [completed, setCompleted] = useState(false);
 
@@ -41,18 +41,18 @@ export function usePomodoro(): UsePomodoroReturn {
   }, [completed]);
 
   const reset = useCallback(() => {
-    setRemaining(durata);
+    setRemaining(duration);
     setRunning(false);
     setCompleted(false);
-  }, [durata]);
+  }, [duration]);
 
   return {
-    fase,
+    phase,
     remaining,
     running,
     completed,
     toggleRunning,
     reset,
-    durata,
+    duration,
   };
 }
