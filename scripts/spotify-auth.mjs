@@ -70,9 +70,8 @@ console.log("3. Waiting for callback...\n");
 
 // Try to open the browser automatically
 if (process.platform === "win32") {
-  // Windows: use `start ""` (empty title) and escape `&` with `^` for cmd.exe
-  const escaped = authUrl.replaceAll("&", "^&");
-  exec(`start "" "${escaped}"`);
+  // PowerShell handles URLs with & correctly, unlike cmd.exe
+  exec(`powershell -NoProfile -Command "Start-Process '${authUrl}'"`);
 } else if (process.platform === "darwin") {
   exec(`open "${authUrl}"`);
 } else {
