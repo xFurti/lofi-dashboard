@@ -5,6 +5,7 @@ import { ThemeProvider, useTheme } from "@/components/ui/theme-provider";
 import { draculaTheme } from "@/lib/terminal-themes/dracula";
 import { Spinner } from "@/components/ui/spinner";
 import { BarChart } from "@/components/ui/bar-chart";
+import { MascotSprite } from "@/components/ui/mascot-sprite";
 import { useInput } from "@/hooks/use-input";
 import { useChat } from "@/lib/useChat";
 import { useGitStats } from "@/lib/useGitStats";
@@ -65,6 +66,8 @@ const CompanionPanel = forwardRef<
   ]);
 
   const visible = messages.slice(-3);
+  const mascotId = process.env.MASCOT ?? "cat";
+  const mascotTheme = process.env.MASCOT_THEME ?? "dracula";
 
   return (
     <Box
@@ -74,35 +77,50 @@ const CompanionPanel = forwardRef<
       paddingX={1}
       width="50%"
     >
-      <Text color={theme.colors.accent} bold>
-        AI Desk Companion
-      </Text>
-      <Box flexDirection="column" marginTop={1} gap={0}>
-        {visible.length === 0 && loading && (
-          <Spinner label="AI is thinking..." color={theme.colors.foreground} />
-        )}
-        {visible.map((m, i) => (
-          <Text
-            key={i}
-            color={m.role === "user" ? theme.colors.info : theme.colors.foreground}
-            wrap="wrap"
-          >
-            {m.role === "user" ? "> " : ""}
-            {m.text}
+      {/* Side-by-side: mascot left, content right */}
+      <Box flexDirection="row" gap={1}>
+        {/* Mascot column — fixed width */}
+        <Box flexDirection="column" width={10} flexShrink={0}>
+          <MascotSprite
+            mascotId={mascotId}
+            themeId={mascotTheme}
+            state={loading ? "talking" : "idle"}
+          />
+        </Box>
+
+        {/* Content column */}
+        <Box flexDirection="column" flexGrow={1}>
+          <Text color={theme.colors.accent} bold>
+            AI Desk Companion
           </Text>
-        ))}
-      </Box>
-      <Box marginTop={1}>
-        <Text color={theme.colors.mutedForeground}>
-          {"> "}
-          {input}
-        </Text>
-        {loading && (
-          <Text color={theme.colors.mutedForeground} dimColor>
-            {" "}
-            (typing...)
-          </Text>
-        )}
+          <Box flexDirection="column" marginTop={1} gap={0}>
+            {visible.length === 0 && loading && (
+              <Spinner label="AI is thinking..." color={theme.colors.foreground} />
+            )}
+            {visible.map((m, i) => (
+              <Text
+                key={i}
+                color={m.role === "user" ? theme.colors.info : theme.colors.foreground}
+                wrap="wrap"
+              >
+                {m.role === "user" ? "> " : ""}
+                {m.text}
+              </Text>
+            ))}
+          </Box>
+          <Box marginTop={1}>
+            <Text color={theme.colors.mutedForeground}>
+              {"> "}
+              {input}
+            </Text>
+            {loading && (
+              <Text color={theme.colors.mutedForeground} dimColor>
+                {" "}
+                (typing...)
+              </Text>
+            )}
+          </Box>
+        </Box>
       </Box>
     </Box>
   );
