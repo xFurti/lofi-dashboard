@@ -13,11 +13,11 @@ export interface GitStats {
 
 const GIORNI = ["dom", "lun", "mar", "mer", "gio", "ven", "sab"];
 
-function contaCommitPerGiorno(): { label: string; value: number }[] {
+function contaCommitPerGiorno(cwd: string): { label: string; value: number }[] {
   try {
     const out = execSync(
       'git log --since="7 days ago" --pretty=format:"%ad" --date=format:"%w"',
-      { encoding: "utf8", timeout: 5000 }
+      { encoding: "utf8", timeout: 5000, cwd }
     );
     const conteggio = [0, 0, 0, 0, 0, 0, 0];
     for (const riga of out.split("\n")) {
@@ -37,11 +37,12 @@ function contaCommitPerGiorno(): { label: string; value: number }[] {
   }
 }
 
-function contaTotalCommit(): number {
+function contaTotalCommit(cwd: string): number {
   try {
     const out = execSync("git rev-list --count HEAD", {
       encoding: "utf8",
       timeout: 5000,
+      cwd,
     });
     return Number.parseInt(out.trim(), 10) || 0;
   } catch {
@@ -101,11 +102,12 @@ function contaLingue(files: string[]): { label: string; value: number }[] {
     .slice(0, 5);
 }
 
-function ultimiCommit(): string[] {
+function ultimiCommit(cwd: string): string[] {
   try {
     const out = execSync('git log -5 --pretty=format:"%h %s"', {
       encoding: "utf8",
       timeout: 5000,
+      cwd,
     });
     return out.split("\n").filter(Boolean);
   } catch {
@@ -114,13 +116,14 @@ function ultimiCommit(): string[] {
 }
 
 function raccogliStats(): GitStats {
-  const files = raccogliFile(".", ".");
+  const basePath = process.env.STATS_PATH || ".";
+  const files = raccogliFile(basePath, basePath);
   return {
-    commitPerGiorno: contaCommitPerGiorno(),
-    totalCommit: contaTotalCommit(),
+    commitPerGiorno: contaCommitPerGiorno(basePath),
+    totalCommit: contaTotalCommit(basePath),
     totalFile: files.length,
     lingue: contaLingue(files),
-    ultimiCommit: ultimiCommit(),
+    ultimiCommit: ultimiCommit(basePath),
   };
 }
 

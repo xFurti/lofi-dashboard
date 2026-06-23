@@ -32,7 +32,8 @@ export function useChat(intervalMs = 30_000) {
         if (text) {
           setMessages((prev) => [...prev, { role: "model", text }]);
         }
-      } catch {
+      } catch (err) {
+        console.error("[useChat] spontaneo error:", err);
         setMessages((prev) => [
           ...prev,
           { role: "model", text: "L'AI ha bisogno di un caffè." },
@@ -60,7 +61,8 @@ export function useChat(intervalMs = 30_000) {
       });
       const reply = response.text ?? "";
       setMessages((prev) => [...prev, { role: "model", text: reply }]);
-    } catch {
+    } catch (err) {
+      console.error("[useChat] send error:", err);
       setMessages((prev) => [
         ...prev,
         { role: "model", text: "L'AI ha bisogno di un caffè." },
