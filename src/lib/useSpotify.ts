@@ -82,6 +82,30 @@ async function fetchCurrentlyPlaying(): Promise<SpotifyTrack | null> {
   };
 }
 
+async function apiCall(endpoint: string, method: string): Promise<void> {
+  const token = await refreshAccessToken();
+  const res = await fetch(`https://api.spotify.com/v1${endpoint}`, {
+    method,
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  // 204 = success (no content), 404 = no active device
+  if (res.status !== 204 && res.status !== 200 && res.status !== 404) {
+    throw new Error(`Spotify API error: ${res.status}`);
+  }
+}
+
+export async function spotifyNext(): Promise<void> {
+  await apiCall("/me/player/next", "POST");
+}
+
+export async function spotifyPrevious(): Promise<void> {
+  await apiCall("/me/player/previous", "POST");
+}
+
+export async function spotifyTogglePlay(playing: boolean): Promise<void> {
+  await apiCall(playing ? "/me/player/pause" : "/me/player/play", "PUT");
+}
+
 export function useSpotify(pollMs = 10_000) {
   const enabled = process.env.SPOTIFY_ENABLED === "true";
   const [track, setTrack] = useState<SpotifyTrack | null>(null);

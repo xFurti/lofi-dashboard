@@ -80,10 +80,11 @@ All configuration is done via the `.env` file. Copy `.env.example` to get starte
 
 | Variable | Default | Description |
 |---|---|---|
-| `SPOTIFY_ENABLED` | `false` | Set to `true` to show the now-playing panel |
+| `SPOTIFY_ENABLED` | `false` | Set to `true` to show the now-playing panel with playback controls |
 | `SPOTIFY_CLIENT_ID` | _(none)_ | Your Spotify app client ID |
 | `SPOTIFY_CLIENT_SECRET` | _(none)_ | Your Spotify app client secret |
 | `SPOTIFY_REFRESH_TOKEN` | _(none)_ | OAuth refresh token (see setup below) |
+| `SPOTIFY_REDIRECT_URI` | `http://127.0.0.1:3000/callback` | Must match your Spotify app's registered redirect URI exactly |
 
 ---
 
@@ -110,6 +111,9 @@ This opens your browser for the Spotify login, handles the OAuth callback, and p
 |---|---|
 | `Space` | Pomodoro pause/resume (when not typing in chat) |
 | `R` | Pomodoro reset (when not typing in chat) |
+| `B` | Spotify: previous track (when not typing in chat) |
+| `N` | Spotify: next track (when not typing in chat) |
+| `M` | Spotify: play/pause (when not typing in chat) |
 | `Enter` | Send chat message |
 | `Backspace` | Delete last character in chat |
 | `Escape` | Clear chat input |

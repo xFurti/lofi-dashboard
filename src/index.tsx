@@ -13,7 +13,7 @@ import { useChat } from "@/lib/useChat";
 import { useGitStats } from "@/lib/useGitStats";
 import { useClock } from "@/lib/useClock";
 import { usePomodoro } from "@/lib/usePomodoro";
-import { useSpotify } from "@/lib/useSpotify";
+import { useSpotify, spotifyNext, spotifyPrevious, spotifyTogglePlay } from "@/lib/useSpotify";
 import { useTypewriter } from "@/hooks/use-typewriter";
 
 // Validate API key at startup
@@ -293,9 +293,8 @@ function PomodoroPanel({
   );
 }
 
-function SpotifyPanel() {
+function SpotifyPanel({ track, error }: { track: import("@/lib/useSpotify").SpotifyTrack | null; error: string | null }) {
   const theme = useTheme();
-  const { track, error } = useSpotify();
 
   if (error) {
     return (
@@ -347,6 +346,9 @@ function SpotifyPanel() {
         showPercent={false}
         color={theme.colors.success}
       />
+      <Text color={theme.colors.mutedForeground} dimColor>
+        [B] previous · [N] next · [M] {track.playing ? "pause" : "play"}
+      </Text>
     </Box>
   );
 }
@@ -396,6 +398,8 @@ function App() {
     reset: pomodoroReset,
   } = usePomodoro();
 
+  const spotify = useSpotify();
+
   const pomodoroRef = useRef<{
     toggle: () => void;
     reset: () => void;
@@ -406,10 +410,17 @@ function App() {
     reset: pomodoroReset,
   };
 
+  // Track the last known playing state for toggle
+  const spotifyPlayingRef = useRef(false);
+  if (spotify.track) {
+    spotifyPlayingRef.current = spotify.track.playing;
+  }
+
   // Single input handler for the whole app — no conflicts
   useInput((input, key) => {
-    // Pomodoro: Space or R (only when chat is not focused)
+    // When chat is NOT focused: Pomodoro and Spotify controls
     if (!chatFocused) {
+      // Pomodoro: Space or R
       if (input === " " || (input === "" && !key.return && !key.backspace && !key.delete && !key.escape && !key.ctrl && !key.meta)) {
         pomodoroRef.current.toggle();
         return;
@@ -417,6 +428,22 @@ function App() {
       if (input === "r" && !key.ctrl && !key.meta) {
         pomodoroRef.current.reset();
         return;
+      }
+
+      // Spotify: B = previous, N = next, M = play/pause
+      if (SPOTIFY_ENABLED) {
+        if (input === "n") {
+          spotifyNext();
+          return;
+        }
+        if (input === "b") {
+          spotifyPrevious();
+          return;
+        }
+        if (input === "m") {
+          spotifyTogglePlay(spotifyPlayingRef.current);
+          return;
+        }
       }
     }
 
@@ -469,7 +496,7 @@ function App() {
         />
         <StatsPanel />
       </Box>
-      {SPOTIFY_ENABLED && <SpotifyPanel />}
+      {SPOTIFY_ENABLED && <SpotifyPanel track={spotify.track} error={spotify.error} />}
       <PomodoroPanel
         phase={phase}
         remaining={remaining}
