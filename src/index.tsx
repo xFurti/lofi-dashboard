@@ -1,43 +1,47 @@
 import "dotenv/config";
-import React, { useState } from "react";
+import React, { useState, useCallback } from "react";
 import { render, Box, Text } from "ink";
 import { ThemeProvider, useTheme } from "@/components/ui/theme-provider";
 import { draculaTheme } from "@/lib/terminal-themes/dracula";
 import { Spinner } from "@/components/ui/spinner";
 import { BarChart } from "@/components/ui/bar-chart";
-import { Timer } from "@/components/ui/timer";
 import { useInput } from "@/hooks/use-input";
 import { useChat } from "@/lib/useChat";
 import { useGitStats } from "@/lib/useGitStats";
 import { useClock } from "@/lib/useClock";
+import { usePomodoro } from "@/lib/usePomodoro";
 
-function CompanionPanel() {
+function CompanionPanel({
+  input,
+  onInput,
+}: {
+  input: string;
+  onInput: React.Dispatch<React.SetStateAction<string>>;
+}) {
   const theme = useTheme();
   const { messages, loading, send } = useChat();
-  const [input, setInput] = useState("");
 
-  useInput((input, key) => {
-    if (key.return && input.trim()) {
+  const submit = useCallback(() => {
+    if (input.trim()) {
       send(input);
-      setInput("");
-    } else if (key.backspace || key.delete) {
-      setInput((s) => s.slice(0, -1));
-    } else if (key.escape) {
-      setInput("");
-    } else if (
-      input &&
-      !key.ctrl &&
-      !key.meta &&
-      !key.upArrow &&
-      !key.downArrow &&
-      !key.leftArrow &&
-      !key.rightArrow &&
-      !key.tab &&
-      !key.return
-    ) {
-      setInput((s) => s + input);
+      onInput("");
     }
-  });
+  }, [input, send, onInput]);
+
+  const append = useCallback((ch: string) => {
+    onInput((prev) => prev + ch);
+  }, [onInput]);
+
+  const backspace = useCallback(() => {
+    onInput((prev) => prev.slice(0, -1));
+  }, [onInput]);
+
+  const clear = useCallback(() => {
+    onInput("");
+  }, [onInput]);
+
+  // Espone le azioni per l'handler globale in App
+  (CompanionPanel as any).actions = { submit, append, backspace, clear };
 
   const visibili = messages.slice(-4);
 
@@ -139,23 +143,54 @@ function StatistichePanel() {
   );
 }
 
-function PomodoroPanel() {
+function PomodoroPanel({
+  onToggle,
+  onReset,
+}: {
+  onToggle: () => void;
+  onReset: () => void;
+}) {
   const theme = useTheme();
-  const [fase, setFase] = useState<"focus" | "pausa">("focus");
-  const durataFocus = 25 * 60;
-  const durataPausa = 5 * 60;
-  const durata = fase === "focus" ? durataFocus : durataPausa;
+  const { fase, remaining, running, completed, durata } = usePomodoro();
+
+  const padNum = (n: number) => String(n).padStart(2, "0");
+  const m = Math.floor((remaining % 3600) / 60);
+  const s = remaining % 60;
+  const tempo = `${padNum(m)}:${padNum(s)}`;
+
+  const statusLabel = completed
+    ? "Fatto!"
+    : running
+      ? "In corso"
+      : "In pausa";
+
+  const statusColor = completed
+    ? theme.colors.success
+    : running
+      ? theme.colors.primary
+      : theme.colors.mutedForeground;
+
+  const labelColor = fase === "focus" ? theme.colors.primary : theme.colors.success;
 
   return (
-    <Box borderStyle="round" borderColor={theme.colors.border} paddingX={1}>
-      <Timer
-        duration={durata}
-        format="ms"
-        label={fase === "focus" ? "Zen Pomodoro - Focus" : "Zen Pomodoro - Pausa"}
-        autoStart={fase === "focus"}
-        color={fase === "focus" ? theme.colors.primary : theme.colors.success}
-        onComplete={() => setFase((f) => (f === "focus" ? "pausa" : "focus"))}
-      />
+    <Box
+      borderStyle="round"
+      borderColor={theme.colors.border}
+      paddingX={1}
+      gap={1}
+    >
+      <Text color={labelColor} bold>
+        {fase === "focus" ? "Zen Pomodoro - Focus" : "Zen Pomodoro - Pausa"}
+      </Text>
+      <Text color={theme.colors.primary} bold>
+        {tempo}
+      </Text>
+      <Text color={statusColor}>[{statusLabel}]</Text>
+      <Text color={theme.colors.mutedForeground} dimColor>
+        {completed
+          ? "(premi R per resettare)"
+          : "(premi Spazio per pausa/avvio · R per resettare)"}
+      </Text>
     </Box>
   );
 }
@@ -177,7 +212,7 @@ function ClockHeader() {
         ? "Buon pomeriggio"
         : "Buonasera";
   return (
-    <Box justifyContent="center">
+    <Box flexShrink={0} justifyContent="center">
       <Text color={theme.colors.accent} bold>
         {saluto}
       </Text>
@@ -191,14 +226,84 @@ function ClockHeader() {
 
 function App() {
   const theme = useTheme();
+  const [chatInput, setChatInput] = useState("");
+
+  const pomodoroRef = React.useRef<{
+    toggle: () => void;
+    reset: () => void;
+  }>({ toggle: () => {}, reset: () => {} });
+
+  // Unico handler per tutta l'app — nessun conflitto
+  useInput((input, key) => {
+    // Pomodoro: Spazio o R
+    if (input === "" && key.return === false) {
+      // Spazio (input vuoto, non un tasto speciale)
+      pomodoroRef.current.toggle();
+      return;
+    }
+    if (input === "r" && !key.ctrl && !key.meta) {
+      pomodoroRef.current.reset();
+      return;
+    }
+
+    // Chat: Enter
+    if (key.return) {
+      if (chatInput.trim()) {
+        const panel = CompanionPanel as any;
+        if (panel.actions?.submit) panel.actions.submit();
+      }
+      return;
+    }
+
+    // Backspace
+    if (key.backspace || key.delete) {
+      const panel = CompanionPanel as any;
+      if (panel.actions?.backspace) panel.actions.backspace();
+      return;
+    }
+
+    // Escape — pulisci input
+    if (key.escape) {
+      const panel = CompanionPanel as any;
+      if (panel.actions?.clear) panel.actions.clear();
+      return;
+    }
+
+    // Caratteri normali — ignora frecce, tab, ecc
+    if (
+      input &&
+      !key.ctrl &&
+      !key.meta &&
+      !key.upArrow &&
+      !key.downArrow &&
+      !key.leftArrow &&
+      !key.rightArrow &&
+      !key.tab
+    ) {
+      const panel = CompanionPanel as any;
+      if (panel.actions?.append) panel.actions.append(input);
+      return;
+    }
+  });
+
+  const {
+    toggleRunning: pomodoroToggle,
+    reset: pomodoroReset,
+  } = usePomodoro();
+
+  pomodoroRef.current = {
+    toggle: pomodoroToggle,
+    reset: pomodoroReset,
+  };
+
   return (
-    <Box flexDirection="column" padding={1} gap={1}>
+    <Box flexDirection="column" padding={1}>
       <ClockHeader />
       <Box flexDirection="row" gap={1}>
-        <CompanionPanel />
+        <CompanionPanel input={chatInput} onInput={setChatInput} />
         <StatistichePanel />
       </Box>
-      <PomodoroPanel />
+      <PomodoroPanel onToggle={pomodoroToggle} onReset={pomodoroReset} />
     </Box>
   );
 }
