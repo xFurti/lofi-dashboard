@@ -1,8 +1,7 @@
 import { Box, Text } from "ink";
-import React, { useState, useCallback } from "react";
+import { useState, useCallback } from "react";
 
 import { useTheme } from "@/components/ui/theme-provider";
-import { useInput } from "@/hooks/use-input";
 import { useInterval } from "@/hooks/use-interval";
 
 export interface TimerProps {
@@ -59,17 +58,9 @@ export const Timer = ({
 
   useInterval(tick, running ? 1000 : null);
 
-  useInput((input) => {
-    if (input === "") {
-      if (!completed) {
-        setRunning((r) => !r);
-      }
-    } else if (input === "r") {
-      setRemaining(duration);
-      setRunning(false);
-      setCompleted(false);
-    }
-  });
+  // Nota: questo componente non registra useInput per evitare conflitti con
+  // l'handler globale in App. Se usato standalone (fuori da App), passa
+  // onToggle e onReset come props e collegali all'handler dell'host.
 
   const runningStatus = running ? "Running" : "Paused";
   const status = completed ? "Done!" : runningStatus;
