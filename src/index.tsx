@@ -6,13 +6,41 @@ import { draculaTheme } from "@/lib/terminal-themes/dracula";
 import { Spinner } from "@/components/ui/spinner";
 import { BarChart } from "@/components/ui/bar-chart";
 import { Timer } from "@/components/ui/timer";
-import { useCompanion } from "@/lib/useCompanion";
+import { useInput } from "@/hooks/use-input";
+import { useChat } from "@/lib/useChat";
 import { useGitStats } from "@/lib/useGitStats";
 import { useClock } from "@/lib/useClock";
 
 function CompanionPanel() {
   const theme = useTheme();
-  const { loading, message } = useCompanion();
+  const { messages, loading, send } = useChat();
+  const [input, setInput] = useState("");
+
+  useInput((input, key) => {
+    if (key.return && input.trim()) {
+      send(input);
+      setInput("");
+    } else if (key.backspace || key.delete) {
+      setInput((s) => s.slice(0, -1));
+    } else if (key.escape) {
+      setInput("");
+    } else if (
+      input &&
+      !key.ctrl &&
+      !key.meta &&
+      !key.upArrow &&
+      !key.downArrow &&
+      !key.leftArrow &&
+      !key.rightArrow &&
+      !key.tab &&
+      !key.return
+    ) {
+      setInput((s) => s + input);
+    }
+  });
+
+  const visibili = messages.slice(-4);
+
   return (
     <Box
       flexDirection="column"
@@ -24,11 +52,31 @@ function CompanionPanel() {
       <Text color={theme.colors.accent} bold>
         AI Desk Companion
       </Text>
-      <Box marginTop={1}>
-        {loading ? (
+      <Box flexDirection="column" marginTop={1} gap={0}>
+        {visibili.length === 0 && loading && (
           <Spinner label="L'AI sta pensando..." color={theme.colors.foreground} />
-        ) : (
-          <Text color={theme.colors.foreground}>{message}</Text>
+        )}
+        {visibili.map((m, i) => (
+          <Text
+            key={i}
+            color={m.role === "user" ? theme.colors.info : theme.colors.foreground}
+            wrap="truncate"
+          >
+            {m.role === "user" ? "> " : ""}
+            {m.text}
+          </Text>
+        ))}
+      </Box>
+      <Box marginTop={1}>
+        <Text color={theme.colors.mutedForeground}>
+          {"> "}
+          {input}
+        </Text>
+        {loading && (
+          <Text color={theme.colors.mutedForeground} dimColor>
+            {" "}
+            (scrivendo...)
+          </Text>
         )}
       </Box>
     </Box>
