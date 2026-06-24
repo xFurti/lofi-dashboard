@@ -9,14 +9,12 @@ export interface ChatMessage {
 const BASE_SYSTEM_PROMPT =
   "You are a lo-fi desk companion for a programmer, living inside their terminal. ALWAYS reply with at most 1-2 short sentences. Never more than 120 characters total. No markdown, no lists, no newlines.";
 
-// AI_PERSONA appends a custom personality description to the system prompt
 const SYSTEM_PROMPT = process.env.AI_PERSONA
   ? `${BASE_SYSTEM_PROMPT} ${process.env.AI_PERSONA}`
   : BASE_SYSTEM_PROMPT;
 
 const SPONTANEOUS_PROMPT = "Share something short and funny about coding today.";
 
-// Lazy singleton — initialized on first use, after dotenv has loaded env vars
 let ai: GoogleGenAI | null = null;
 function getAI(): GoogleGenAI {
   if (!ai) {
@@ -40,7 +38,6 @@ async function callGemini(contents: string, attempt = 0): Promise<string> {
   } catch (err: any) {
     const status: number | undefined = err?.status;
     if (status && RETRYABLE_CODES.has(status) && attempt < MAX_RETRIES) {
-      // Exponential backoff: 5s, 10s, 20s
       const delay = 5_000 * Math.pow(2, attempt);
       await new Promise((r) => setTimeout(r, delay));
       return callGemini(contents, attempt + 1);
@@ -49,11 +46,34 @@ async function callGemini(contents: string, attempt = 0): Promise<string> {
   }
 }
 
+function friendlyMessage(err: any): string {
+  const status: number | undefined = err?.status;
+  if (status === 503) return "AI is busy right now, try again in a moment";
+  if (status === 429) return "Rate limited, please wait a bit";
+  return "AI encountered an issue";
+}
+
 export function useChat(intervalMs = 5 * 60_000) {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [loading, setLoading] = useState(false);
-  // Prevents overlapping requests
+  const [notification, setNotification] = useState<string | null>(null);
   const inFlightRef = useRef(false);
+  const notifTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const showNotification = useCallback((msg: string) => {
+    setNotification(msg);
+    if (notifTimerRef.current) clearTimeout(notifTimerRef.current);
+    notifTimerRef.current = setTimeout(() => {
+      setNotification(null);
+      notifTimerRef.current = null;
+    }, 5000);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (notifTimerRef.current) clearTimeout(notifTimerRef.current);
+    };
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -68,12 +88,8 @@ export function useChat(intervalMs = 5 * 60_000) {
           setMessages((prev) => [...prev, { role: "model", text }]);
         }
       } catch (err) {
-        console.error("[useChat] spontaneous error:", err);
         if (!cancelled) {
-          setMessages((prev) => [
-            ...prev,
-            { role: "model", text: "The AI needs a coffee break." },
-          ]);
+          showNotification(friendlyMessage(err));
         }
       } finally {
         inFlightRef.current = false;
@@ -87,7 +103,7 @@ export function useChat(intervalMs = 5 * 60_000) {
       cancelled = true;
       clearInterval(id);
     };
-  }, [intervalMs]);
+  }, [intervalMs, showNotification]);
 
   const send = useCallback(async (text: string) => {
     if (!text.trim()) return;
@@ -97,15 +113,11 @@ export function useChat(intervalMs = 5 * 60_000) {
       const reply = await callGemini(text);
       setMessages((prev) => [...prev, { role: "model", text: reply }]);
     } catch (err) {
-      console.error("[useChat] send error:", err);
-      setMessages((prev) => [
-        ...prev,
-        { role: "model", text: "The AI needs a coffee break." },
-      ]);
+      showNotification(friendlyMessage(err));
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [showNotification]);
 
-  return { messages, loading, send };
+  return { messages, loading, send, notification };
 }
