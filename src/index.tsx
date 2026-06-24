@@ -1,5 +1,5 @@
 import "dotenv/config";
-import React, { useState, useCallback, useRef, useImperativeHandle, forwardRef } from "react";
+import React, { useState, useCallback, useRef } from "react";
 import { render, Box, Text } from "ink";
 import { ThemeProvider, useTheme } from "@/components/ui/theme-provider";
 import { draculaTheme } from "@/lib/terminal-themes/dracula";
@@ -9,14 +9,13 @@ import { ProgressBar } from "@/components/ui/progress-bar";
 import { MascotSprite } from "@/components/ui/mascot-sprite";
 import { useInput } from "@/hooks/use-input";
 import { useAnimation } from "@/hooks/use-animation";
-import { useChat } from "@/lib/useChat";
+import { useChat, type ChatMessage } from "@/lib/useChat";
 import { useGitStats } from "@/lib/useGitStats";
 import { useClock } from "@/lib/useClock";
 import { usePomodoro } from "@/lib/usePomodoro";
 import { useSpotify, spotifyNext, spotifyPrevious, spotifyTogglePlay } from "@/lib/useSpotify";
 import { useTypewriter } from "@/hooks/use-typewriter";
 
-// Validate API key at startup
 if (!process.env.GEMINI_API_KEY) {
   console.error(
     "Error: GEMINI_API_KEY not found. Copy .env.example to .env and add your key."
@@ -27,71 +26,41 @@ if (!process.env.GEMINI_API_KEY) {
 const AI_NAME = process.env.AI_NAME ?? "AI Desk Companion";
 const SPOTIFY_ENABLED = process.env.SPOTIFY_ENABLED === "true";
 
-// Actions exposed via ref from CompanionPanel
-interface CompanionActions {
-  submit: () => void;
-  append: (ch: string) => void;
-  backspace: () => void;
-  clear: () => void;
-}
+type PanelId = "companion" | "spotify" | null;
 
-const CompanionPanel = forwardRef<
-  CompanionActions,
-  {
-    input: string;
-    onInput: React.Dispatch<React.SetStateAction<string>>;
-    focused: boolean;
-  }
->(function CompanionPanel({ input, onInput, focused }, ref) {
+// ─── Companion Panel ────────────────────────────────────────────────────────
+
+function CompanionPanel({
+  input,
+  messages,
+  loading,
+  isFocused,
+  notification,
+}: {
+  input: string;
+  messages: ChatMessage[];
+  loading: boolean;
+  isFocused: boolean;
+  notification: string | null;
+}) {
   const theme = useTheme();
-  const { messages, loading, send } = useChat();
-
-  const submit = useCallback(() => {
-    if (input.trim()) {
-      send(input);
-      onInput("");
-    }
-  }, [input, send, onInput]);
-
-  const append = useCallback((ch: string) => {
-    onInput((prev) => prev + ch);
-  }, [onInput]);
-
-  const backspace = useCallback(() => {
-    onInput((prev) => prev.slice(0, -1));
-  }, [onInput]);
-
-  const clear = useCallback(() => {
-    onInput("");
-  }, [onInput]);
-
-  // Expose actions to parent via ref
-  useImperativeHandle(ref, () => ({ submit, append, backspace, clear }), [
-    submit,
-    append,
-    backspace,
-    clear,
-  ]);
 
   const visible = messages.slice(-3);
   const mascotId = process.env.MASCOT ?? "cat";
   const mascotTheme = process.env.MASCOT_THEME ?? "dracula";
 
-  // Typewriter effect for the last AI message
   const lastMsg = messages[messages.length - 1];
   const lastAiText = lastMsg?.role === "model" ? lastMsg.text : "";
-  const { displayed: typedText, typing: typeRunning } = useTypewriter(lastAiText, 28);
+  const { displayed: typedText, typing: typeRunning } = useTypewriter(lastAiText, 50);
+  const mascotState: "idle" | "talking" | "thinking" =
+    typeRunning ? "talking" : loading ? "thinking" : "idle";
 
-  // Mascot talks while loading OR while typewriter is still running
-  const mascotTalking = loading || typeRunning;
-
-  // Border pulse when focused (user is typing)
   const pulseFrame = useAnimation({ intervalMs: 600 });
-  const borderColor = focused
+  const borderColor = isFocused
     ? pulseFrame % 2 === 0
       ? theme.colors.primary
       : theme.colors.accent
-    : theme.colors.primary;
+    : theme.colors.border;
 
   return (
     <Box
@@ -101,30 +70,25 @@ const CompanionPanel = forwardRef<
       paddingX={1}
       width="50%"
     >
-      {/* Side-by-side: mascot left, content right */}
       <Box flexDirection="row" gap={1}>
-        {/* Mascot column — fixed width */}
         <Box flexDirection="column" width={10} flexShrink={0}>
           <MascotSprite
             mascotId={mascotId}
             themeId={mascotTheme}
-            state={mascotTalking ? "talking" : "idle"}
+            state={mascotState}
           />
         </Box>
-
-        {/* Content column */}
         <Box flexDirection="column" flexGrow={1}>
           <Text color={theme.colors.accent} bold>
             {AI_NAME}
           </Text>
           <Box flexDirection="column" marginTop={1} gap={0}>
             {visible.length === 0 && loading && (
-              <Spinner label="AI is thinking..." color={theme.colors.foreground} />
+              <Spinner type="dots2" label="AI is thinking..." color={theme.colors.foreground} />
             )}
             {visible.map((m, i) => {
               const isLast = i === visible.length - 1;
               const isAi = m.role === "model";
-              // Apply typewriter only to the last AI message
               const text = isLast && isAi ? typedText : m.text;
               return (
                 <Text
@@ -142,6 +106,7 @@ const CompanionPanel = forwardRef<
             <Text color={theme.colors.mutedForeground}>
               {"> "}
               {input}
+              {isFocused && <Text color={theme.colors.accent}>|</Text>}
             </Text>
             {loading && (
               <Text color={theme.colors.mutedForeground} dimColor>
@@ -150,11 +115,18 @@ const CompanionPanel = forwardRef<
               </Text>
             )}
           </Box>
+          {notification && (
+            <Text color={theme.colors.warning} dimColor>
+              {" "}{notification}
+            </Text>
+          )}
         </Box>
       </Box>
     </Box>
   );
-});
+}
+
+// ─── Stats Panel ────────────────────────────────────────────────────────────
 
 function StatsPanel() {
   const theme = useTheme();
@@ -163,7 +135,7 @@ function StatsPanel() {
     <Box
       flexDirection="column"
       borderStyle="round"
-      borderColor={theme.colors.accent}
+      borderColor={theme.colors.border}
       paddingX={1}
       width="50%"
     >
@@ -172,7 +144,7 @@ function StatsPanel() {
       </Text>
       {loading || !stats ? (
         <Box marginTop={1}>
-          <Spinner label="Loading statistics..." color={theme.colors.foreground} />
+          <Spinner type="clock" label="Loading statistics..." color={theme.colors.foreground} />
         </Box>
       ) : stats.error ? (
         <Box marginTop={1} flexDirection="column" gap={1}>
@@ -221,22 +193,20 @@ function StatsPanel() {
   );
 }
 
+// ─── Pomodoro Panel ─────────────────────────────────────────────────────────
+
 function PomodoroPanel({
   phase,
   remaining,
   running,
   completed,
   duration,
-  onToggle,
-  onReset,
 }: {
   phase: "focus" | "break";
   remaining: number;
   running: boolean;
   completed: boolean;
   duration: number;
-  onToggle: () => void;
-  onReset: () => void;
 }) {
   const theme = useTheme();
 
@@ -276,11 +246,6 @@ function PomodoroPanel({
           {time}
         </Text>
         <Text color={statusColor}>[{statusLabel}]</Text>
-        <Text color={theme.colors.mutedForeground} dimColor>
-          {completed
-            ? "(press R to reset)"
-            : "(press Space to pause/resume · R to reset)"}
-        </Text>
       </Box>
       <ProgressBar
         value={duration - remaining}
@@ -293,8 +258,19 @@ function PomodoroPanel({
   );
 }
 
-function SpotifyPanel({ track, error }: { track: import("@/lib/useSpotify").SpotifyTrack | null; error: string | null }) {
+// ─── Spotify Panel ──────────────────────────────────────────────────────────
+
+function SpotifyPanel({
+  track,
+  error,
+  isFocused,
+}: {
+  track: import("@/lib/useSpotify").SpotifyTrack | null;
+  error: string | null;
+  isFocused: boolean;
+}) {
   const theme = useTheme();
+  const borderColor = isFocused ? theme.colors.accent : theme.colors.border;
 
   if (error) {
     return (
@@ -306,7 +282,7 @@ function SpotifyPanel({ track, error }: { track: import("@/lib/useSpotify").Spot
 
   if (!track) {
     return (
-      <Box borderStyle="round" borderColor={theme.colors.border} paddingX={1}>
+      <Box borderStyle="round" borderColor={borderColor} paddingX={1}>
         <Text color={theme.colors.mutedForeground} dimColor>
           ♪ Nothing playing
         </Text>
@@ -323,7 +299,7 @@ function SpotifyPanel({ track, error }: { track: import("@/lib/useSpotify").Spot
     <Box
       flexDirection="column"
       borderStyle="round"
-      borderColor={theme.colors.border}
+      borderColor={borderColor}
       paddingX={1}
     >
       <Box gap={1}>
@@ -346,12 +322,16 @@ function SpotifyPanel({ track, error }: { track: import("@/lib/useSpotify").Spot
         showPercent={false}
         color={theme.colors.success}
       />
-      <Text color={theme.colors.mutedForeground} dimColor>
-        [B] previous · [N] next · [M] {track.playing ? "pause" : "play"}
-      </Text>
+      {isFocused && (
+        <Text color={theme.colors.accent}>
+          [B] prev · [N] next · [M] {track.playing ? "pause" : "play"} · [Esc] unfocus
+        </Text>
+      )}
     </Box>
   );
 }
+
+// ─── Clock Header ───────────────────────────────────────────────────────────
 
 function ClockHeader() {
   const theme = useTheme();
@@ -383,10 +363,31 @@ function ClockHeader() {
   );
 }
 
+// ─── Help Bar ───────────────────────────────────────────────────────────────
+
+function HelpBar({ focused }: { focused: PanelId }) {
+  const theme = useTheme();
+  return (
+    <Box justifyContent="center">
+      <Text color={theme.colors.mutedForeground} dimColor>
+        {focused === "companion"
+          ? "[Enter] send message · [Esc] exit chat"
+          : focused === "spotify"
+            ? "[B] previous track · [N] next track · [M] play/pause · [Esc] exit"
+            : "[Tab] switch panel · [Space] pomodoro start/pause · [R] pomodoro reset" +
+              (SPOTIFY_ENABLED ? " · [B] prev track · [N] next track · [M] play/pause" : "")}
+      </Text>
+    </Box>
+  );
+}
+
+// ─── App ────────────────────────────────────────────────────────────────────
+
 function App() {
   const [chatInput, setChatInput] = useState("");
-  const [chatFocused, setChatFocused] = useState(false);
-  const companionRef = useRef<CompanionActions>(null);
+  const [focusedPanel, setFocusedPanel] = useState<PanelId>(null);
+
+  const { messages, loading, send, notification } = useChat();
 
   const {
     phase,
@@ -400,115 +401,135 @@ function App() {
 
   const spotify = useSpotify();
 
-  const pomodoroRef = useRef<{
-    toggle: () => void;
-    reset: () => void;
-  }>({ toggle: () => {}, reset: () => {} });
-
-  pomodoroRef.current = {
-    toggle: pomodoroToggle,
-    reset: pomodoroReset,
-  };
-
-  // Track the last known playing state for toggle
   const spotifyPlayingRef = useRef(false);
   if (spotify.track) {
     spotifyPlayingRef.current = spotify.track.playing;
   }
 
-  // Single input handler for the whole app — no conflicts
+  const safeSpotify = (fn: () => Promise<void>) => {
+    fn().catch(() => {});
+  };
+
   useInput((input, key) => {
-    // When chat is NOT focused: Pomodoro and Spotify controls
-    if (!chatFocused) {
-      // Pomodoro: Space or R
-      if (input === " " || (input === "" && !key.return && !key.backspace && !key.delete && !key.escape && !key.ctrl && !key.meta)) {
-        pomodoroRef.current.toggle();
+    // Tab — cycle focus: null → companion → spotify → null
+    if (key.tab) {
+      setFocusedPanel((prev) => {
+        if (prev === null) return "companion";
+        if (prev === "companion") return SPOTIFY_ENABLED ? "spotify" : null;
+        return null;
+      });
+      return;
+    }
+
+    // ── Companion focused — chat input ───────────────────────────────────
+    if (focusedPanel === "companion") {
+      if (key.return) {
+        if (chatInput.trim()) {
+          send(chatInput);
+          setChatInput("");
+        }
         return;
       }
-      if (input === "r" && !key.ctrl && !key.meta) {
-        pomodoroRef.current.reset();
+      if (key.backspace || key.delete) {
+        setChatInput((prev) => prev.slice(0, -1));
         return;
       }
-
-      // Spotify: B = previous, N = next, M = play/pause
-      if (SPOTIFY_ENABLED) {
-        const safeSpotify = (fn: () => Promise<void>) => {
-          fn().catch((err) => console.error("[Spotify]", err.message));
-        };
-        if (input === "n") {
-          safeSpotify(spotifyNext);
-          return;
-        }
-        if (input === "b") {
-          safeSpotify(spotifyPrevious);
-          return;
-        }
-        if (input === "m") {
-          safeSpotify(() => spotifyTogglePlay(spotifyPlayingRef.current));
-          return;
-        }
+      if (key.escape) {
+        setChatInput("");
+        setFocusedPanel(null);
+        return;
       }
-    }
-
-    // Chat: Enter to send
-    if (key.return) {
-      companionRef.current?.submit();
-      setChatFocused(false);
+      if (
+        input &&
+        !key.ctrl &&
+        !key.meta &&
+        !key.upArrow &&
+        !key.downArrow &&
+        !key.leftArrow &&
+        !key.rightArrow
+      ) {
+        setChatInput((prev) => prev + input);
+        return;
+      }
       return;
     }
 
-    // Backspace to delete
-    if (key.backspace || key.delete) {
-      companionRef.current?.backspace();
+    // ── Spotify focused — playback controls ──────────────────────────────
+    if (focusedPanel === "spotify") {
+      if (key.escape) {
+        setFocusedPanel(null);
+        return;
+      }
+      if (input === "n") {
+        safeSpotify(async () => { await spotifyNext(); await new Promise(r => setTimeout(r, 500)); spotify.refetch(); });
+        return;
+      }
+      if (input === "b") {
+        safeSpotify(async () => { await spotifyPrevious(); await new Promise(r => setTimeout(r, 500)); spotify.refetch(); });
+        return;
+      }
+      if (input === "m") {
+        safeSpotify(async () => { await spotifyTogglePlay(spotifyPlayingRef.current); await new Promise(r => setTimeout(r, 500)); spotify.refetch(); });
+        return;
+      }
       return;
     }
 
-    // Escape — clear input and unfocus
-    if (key.escape) {
-      companionRef.current?.clear();
-      setChatFocused(false);
+    // ── No panel focused — global controls ───────────────────────────────
+    if (input === " " || (input === "" && !key.return && !key.backspace && !key.delete && !key.escape && !key.ctrl && !key.meta)) {
+      pomodoroToggle();
       return;
     }
-
-    // Regular characters — ignore arrows, tab, etc.
-    if (
-      input &&
-      !key.ctrl &&
-      !key.meta &&
-      !key.upArrow &&
-      !key.downArrow &&
-      !key.leftArrow &&
-      !key.rightArrow &&
-      !key.tab
-    ) {
-      companionRef.current?.append(input);
-      setChatFocused(true);
+    if (input === "r" && !key.ctrl && !key.meta) {
+      pomodoroReset();
       return;
+    }
+    if (SPOTIFY_ENABLED) {
+      if (input === "n") {
+        safeSpotify(async () => { await spotifyNext(); await new Promise(r => setTimeout(r, 500)); spotify.refetch(); });
+        return;
+      }
+      if (input === "b") {
+        safeSpotify(async () => { await spotifyPrevious(); await new Promise(r => setTimeout(r, 500)); spotify.refetch(); });
+        return;
+      }
+      if (input === "m") {
+        safeSpotify(async () => { await spotifyTogglePlay(spotifyPlayingRef.current); await new Promise(r => setTimeout(r, 500)); spotify.refetch(); });
+        return;
+      }
     }
   });
 
   return (
-    <Box flexDirection="column" padding={1}>
-      <ClockHeader />
-      <Box flexDirection="row" gap={1}>
-        <CompanionPanel
-          ref={companionRef}
-          input={chatInput}
-          onInput={setChatInput}
-          focused={chatFocused}
+    <Box flexDirection="column" flexGrow={1} paddingX={1}>
+      <Box flexDirection="column" flexGrow={1} justifyContent="center">
+        <ClockHeader />
+        <Box flexDirection="row" gap={1}>
+          <CompanionPanel
+            input={chatInput}
+            messages={messages}
+            loading={loading}
+            isFocused={focusedPanel === "companion"}
+            notification={notification}
+          />
+          <StatsPanel />
+        </Box>
+        {SPOTIFY_ENABLED && (
+          <SpotifyPanel
+            track={spotify.track}
+            error={spotify.error}
+            isFocused={focusedPanel === "spotify"}
+          />
+        )}
+        <PomodoroPanel
+          phase={phase}
+          remaining={remaining}
+          running={running}
+          completed={completed}
+          duration={duration}
         />
-        <StatsPanel />
+        <HelpBar focused={focusedPanel} />
       </Box>
-      {SPOTIFY_ENABLED && <SpotifyPanel track={spotify.track} error={spotify.error} />}
-      <PomodoroPanel
-        phase={phase}
-        remaining={remaining}
-        running={running}
-        completed={completed}
-        duration={duration}
-        onToggle={pomodoroToggle}
-        onReset={pomodoroReset}
-      />
     </Box>
   );
 }
@@ -516,5 +537,10 @@ function App() {
 render(
   <ThemeProvider theme={draculaTheme}>
     <App />
-  </ThemeProvider>
+  </ThemeProvider>,
+  {
+    patchConsole: true,
+    exitOnCtrlC: false,
+    alternateScreen: true,
+  }
 );
