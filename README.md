@@ -33,6 +33,29 @@ Express yourself with a variety of animated mascots, each available in multiple 
 | `ghost`    | A friendly floating ghost that bobs when idle, floats sideways when thinking, and wobbles when talking. | `dracula`, `nord`, `gruvbox`, `monochrome`                          |
 | `duck`     | The classic rubber duck debugging companion that tilts its head when thinking and nods when talking.          | `dracula`, `nord`, `gruvbox`, `monochrome`                          |
 
+## ⚡ Quick Start
+
+### Windows
+
+```bat
+git clone https://github.com/yourusername/lofi-dashboard
+cd lofi-dashboard
+scripts\setup.bat
+scripts\start.bat
+```
+
+### Unix/macOS
+
+```bash
+git clone https://github.com/yourusername/lofi-dashboard
+cd lofi-dashboard
+chmod +x scripts/*.sh
+./scripts/setup.sh
+./scripts/start.sh
+```
+
+The setup script will install dependencies and guide you through configuring your `.env` file.
+
 ## 🚀 Installation
 
 To get started with lofi-dashboard, follow these simple steps:
@@ -94,6 +117,19 @@ All configuration is handled via the `.env` file. Copy `.env.example` to begin c
 
 ## 🎵 Spotify Setup
 
+### Using the setup script (recommended)
+
+```bat
+scripts\spotify-setup.bat
+```
+```bash
+./scripts/spotify-setup.sh
+```
+
+The script will check your configuration, open your browser for Spotify login, and print your refresh token.
+
+### Manual setup
+
 1.  Go to the [Spotify Developer Dashboard](https://developer.spotify.com/dashboard) and create an app.
 2.  Set the redirect URI to `http://127.0.0.1:3000/callback`.
 3.  Copy your Client ID and Client Secret into your `.env` file.
@@ -133,14 +169,24 @@ The help bar at the bottom always shows the available controls for the current f
 
 ## 📜 Scripts
 
-| Command             | Description                               |
-| :------------------ | :---------------------------------------- |
-| `npm run dev`       | Start the dashboard in development mode.  |
-| `npm run start`     | Start the dashboard.                      |
-| `npm run lofi`      | Start the dashboard (alias for dev/start).|
-| `npm run typecheck` | Run TypeScript type checking.             |
-| `npm run spotify-setup` | One-time Spotify OAuth setup helper.  |
-| `npm link`          | Install globally, then run `lofi` from anywhere. |
+### Startup Scripts
+
+| Script | Description |
+| :--- | :--- |
+| `scripts\setup.bat` / `./scripts/setup.sh` | First-time setup: install deps, configure `.env` |
+| `scripts\start.bat` / `./scripts/start.sh` | Start the dashboard (auto-installs deps if missing) |
+| `scripts\spotify-setup.bat` / `./scripts/spotify-setup.sh` | One-time Spotify OAuth setup |
+
+### npm Scripts
+
+| Command | Description |
+| :--- | :--- |
+| `npm run lofi` | Start the dashboard |
+| `npm run dev` | Start the dashboard (alias) |
+| `npm run start` | Start the dashboard (alias) |
+| `npm run typecheck` | Run TypeScript type checking |
+| `npm run spotify-setup` | One-time Spotify OAuth setup |
+| `npm link` | Install globally, then run `lofi` from anywhere |
 
 ## 📁 Project Structure
 
@@ -172,7 +218,13 @@ src/
     mascots/                    — Mascot frame definitions
     terminal-themes/            — Color themes
 scripts/
-  spotify-auth.mjs              — One-time Spotify OAuth helper
+  setup.bat                     — Windows first-time setup
+  setup.sh                      — Unix/macOS first-time setup
+  start.bat                     — Windows daily launcher
+  start.sh                      — Unix/macOS daily launcher
+  spotify-setup.bat             — Windows Spotify OAuth setup
+  spotify-setup.sh              — Unix/macOS Spotify OAuth setup
+  spotify-auth.mjs              — Spotify OAuth helper (called by setup scripts)
 ```
 
 ## 📄 License
