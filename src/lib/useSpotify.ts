@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useCallback } from "react";
 
 export interface SpotifyTrack {
   title: string;
@@ -17,7 +17,6 @@ interface TokenCache {
 let tokenCache: TokenCache | null = null;
 
 async function refreshAccessToken(): Promise<string> {
-  // Reuse cached token if still valid (with 30s buffer)
   if (tokenCache && Date.now() < tokenCache.expiresAt - 30_000) {
     return tokenCache.accessToken;
   }
@@ -64,7 +63,6 @@ async function fetchCurrentlyPlaying(): Promise<SpotifyTrack | null> {
     headers: { Authorization: `Bearer ${token}` },
   });
 
-  // If 401, token may be stale — clear cache and retry once
   if (res.status === 401) {
     tokenCache = null;
     token = await refreshAccessToken();
@@ -73,7 +71,6 @@ async function fetchCurrentlyPlaying(): Promise<SpotifyTrack | null> {
     });
   }
 
-  // 204 = nothing playing
   if (res.status === 204 || res.status === 202) return null;
   if (!res.ok) throw new Error(`Spotify API error: ${res.status}`);
 
@@ -98,7 +95,6 @@ async function apiCall(endpoint: string, method: string): Promise<void> {
     headers: { Authorization: `Bearer ${token}` },
   });
 
-  // If 401, token may be stale — clear cache and retry once
   if (res.status === 401) {
     tokenCache = null;
     token = await refreshAccessToken();
@@ -108,8 +104,8 @@ async function apiCall(endpoint: string, method: string): Promise<void> {
     });
   }
 
-  // 204 = success (no content), 200 = ok, 404 = no active device
-  if (res.status !== 204 && res.status !== 200 && res.status !== 404) {
+  // 204 = success (no content), 200 = ok, 404 = no active device, 403 = no device/premium
+  if (res.status !== 204 && res.status !== 200 && res.status !== 404 && res.status !== 403) {
     throw new Error(`Spotify API error: ${res.status}`);
   }
 }
@@ -131,24 +127,29 @@ export function useSpotify(pollMs = 10_000) {
   const [track, setTrack] = useState<SpotifyTrack | null>(null);
   const [error, setError] = useState<string | null>(null);
   const cancelledRef = useRef(false);
+  const inFlightRef = useRef(false);
+
+  const poll = useCallback(async () => {
+    if (inFlightRef.current) return;
+    inFlightRef.current = true;
+    try {
+      const result = await fetchCurrentlyPlaying();
+      if (!cancelledRef.current) {
+        setTrack(result);
+        setError(null);
+      }
+    } catch (err: any) {
+      if (!cancelledRef.current) {
+        setError(err?.message ?? "Spotify error");
+      }
+    } finally {
+      inFlightRef.current = false;
+    }
+  }, []);
 
   useEffect(() => {
     if (!enabled) return;
     cancelledRef.current = false;
-
-    const poll = async () => {
-      try {
-        const result = await fetchCurrentlyPlaying();
-        if (!cancelledRef.current) {
-          setTrack(result);
-          setError(null);
-        }
-      } catch (err: any) {
-        if (!cancelledRef.current) {
-          setError(err?.message ?? "Spotify error");
-        }
-      }
-    };
 
     poll();
     const id = setInterval(poll, pollMs);
@@ -156,7 +157,7 @@ export function useSpotify(pollMs = 10_000) {
       cancelledRef.current = true;
       clearInterval(id);
     };
-  }, [enabled, pollMs]);
+  }, [enabled, pollMs, poll]);
 
-  return { track, error, enabled };
+  return { track, error, enabled, refetch: poll };
 }
