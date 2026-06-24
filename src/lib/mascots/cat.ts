@@ -57,4 +57,30 @@ export const cat: MascotDef = {
       "       ",
     ],
   ],
+  thinking: [
+    // frame 0 — ears forward, eyes wide
+    [
+      " /\\_/\\ ",
+      "( O.O )",
+      " > ^ < ",
+      "  ||| ",
+      "       ",
+    ],
+    // frame 1 — looking up
+    [
+      " /\\_/\\ ",
+      "( o.o )",
+      " > ^ < ",
+      "  ||| ",
+      "  ...  ",
+    ],
+    // frame 2 — tail still, pondering
+    [
+      " /\\_/\\ ",
+      "( -.- )",
+      " > ^ < ",
+      "  ||| ",
+      "  ...  ",
+    ],
+  ],
 };

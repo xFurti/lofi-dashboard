@@ -7,6 +7,7 @@ export interface MascotDef {
   // Each state is an array of frames; each frame is an array of strings (one per line)
   idle: string[][];
   talking: string[][];
+  thinking?: string[][]; // plays when AI is loading (before response arrives)
 }
 
 export interface MascotTheme {

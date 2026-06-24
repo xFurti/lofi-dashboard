@@ -57,4 +57,30 @@ export const robot: MascotDef = {
       "  | |  ",
     ],
   ],
+  thinking: [
+    // frame 0 — screen scanning
+    [
+      "  _|_  ",
+      " [O.O] ",
+      " |___| ",
+      " /| |\\ ",
+      "  | |  ",
+    ],
+    // frame 1 — antenna searching
+    [
+      "  _\\   ",
+      " [o.o] ",
+      " |___| ",
+      " /| |\\ ",
+      "  | |  ",
+    ],
+    // frame 2 — processing
+    [
+      "  _|_  ",
+      " [-.-] ",
+      " |=__| ",
+      " /| |\\ ",
+      "  | |  ",
+    ],
+  ],
 };

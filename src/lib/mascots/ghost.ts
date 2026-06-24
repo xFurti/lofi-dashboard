@@ -57,4 +57,30 @@ export const ghost: MascotDef = {
       "       ",
     ],
   ],
+  thinking: [
+    // frame 0 — floating sideways, pondering
+    [
+      "   .-.  ",
+      "  (o o) ",
+      "   )=(  ",
+      "  /\\_/\\ ",
+      "        ",
+    ],
+    // frame 1 — eyes up, thinking
+    [
+      "  .-.  ",
+      " (^ ^) ",
+      "  )=(  ",
+      " /\\_/\\ ",
+      "       ",
+    ],
+    // frame 2 — slow bob
+    [
+      "       ",
+      "  .-.  ",
+      " (o o) ",
+      "  )=(  ",
+      " /\\_/\\ ",
+    ],
+  ],
 };

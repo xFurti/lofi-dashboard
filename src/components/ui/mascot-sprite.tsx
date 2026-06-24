@@ -6,12 +6,10 @@ import { useAnimation } from "@/hooks/use-animation";
 export interface MascotSpriteProps {
   mascotId?: string;
   themeId?: string;
-  state?: "idle" | "talking";
+  state?: "idle" | "talking" | "thinking";
 }
 
-// Characters considered "eyes" — rendered in the eyes color
 const EYE_CHARS = new Set(["o", "O", "^", "-", ".", "0"]);
-// Characters considered "extra" (tail, antenna, wavy) — rendered in extra color
 const EXTRA_CHARS = new Set(["/", "\\", "~", "|", "_", "=", "+"]);
 
 export const MascotSprite = ({
@@ -22,8 +20,12 @@ export const MascotSprite = ({
   const mascot = getMascot(mascotId);
   const theme = getMascotTheme(themeId);
 
-  const frames = state === "talking" ? mascot.talking : mascot.idle;
-  const fps = state === "talking" ? 6 : 2;
+  const frames =
+    state === "talking" ? mascot.talking
+    : state === "thinking" && mascot.thinking ? mascot.thinking
+    : mascot.idle;
+
+  const fps = state === "talking" ? 6 : state === "thinking" ? 3 : 2;
 
   const frameIndex = useAnimation({ intervalMs: Math.round(1000 / fps) });
   const frame = frames[frameIndex % frames.length];

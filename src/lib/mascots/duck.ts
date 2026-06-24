@@ -57,4 +57,30 @@ export const duck: MascotDef = {
       " =====  ",
     ],
   ],
+  thinking: [
+    // frame 0 — head tilted, thinking
+    [
+      " .--.  ",
+      "( o >  ",
+      " '--'  ",
+      "  |||  ",
+      " =====  ",
+    ],
+    // frame 1 — looking up
+    [
+      "  .--. ",
+      " ( O > ",
+      "  '--' ",
+      "  |||  ",
+      " =====  ",
+    ],
+    // frame 2 — slow nod
+    [
+      "  .--. ",
+      " ( o > ",
+      "  '--' ",
+      "  |||  ",
+      " =====  ",
+    ],
+  ],
 };
