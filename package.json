@@ -1,15 +1,19 @@
 {
   "name": "lofi-dashboard",
   "version": "1.0.0",
-  "description": "",
+  "description": "A terminal dashboard for developers — AI companion, git stats, pomodoro, spotify",
   "main": "index.js",
+  "bin": {
+    "lofi": "./bin/lofi.mjs"
+  },
   "scripts": {
     "dev": "tsx src/index.tsx",
     "start": "tsx src/index.tsx",
+    "lofi": "tsx src/index.tsx",
     "typecheck": "tsc --noEmit",
     "spotify-setup": "node scripts/spotify-auth.mjs"
   },
-  "keywords": [],
+  "keywords": ["terminal", "dashboard", "lofi", "cli", "pomodoro", "spotify", "ai"],
   "author": "",
   "license": "ISC",
   "type": "module",
